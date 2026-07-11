@@ -18,6 +18,7 @@ const {
   git,
 } = require('../lib/git');
 const { getUserGitHub, setUserGitHub, listAccountsMeta, addAccount, updateAccount, deleteAccount, setDefaultAccount, getDefaultAccount, getAccount, getRepoToken, detectAccountForRemote } = require('../lib/settings');
+const { langList, isSupportedLang, DEFAULT_LANG } = require('../lib/i18n');
 
 const router = express.Router();
 const GITHUB_API = 'https://api.github.com';
@@ -515,9 +516,14 @@ router.post('/repos/:id/resolve-conflict', isApiAuth, async (req, res) => {
 
 router.get('/settings', isApiAuth, async (req, res) => {
   try {
-    const [user] = await pool.query('SELECT github_user FROM users WHERE id = ?', [req.sessionUser.id]);
+    const [user] = await pool.query('SELECT github_user, language FROM users WHERE id = ?', [req.sessionUser.id]);
     const accounts = await listAccountsMeta(pool, req.sessionUser.id);
-    res.json(apiOk({ githubUser: user ? user.github_user : '', accounts }));
+    res.json(apiOk({
+      githubUser: user ? user.github_user : '',
+      accounts,
+      language: isSupportedLang(user && user.language) ? user.language : DEFAULT_LANG,
+      languages: langList,
+    }));
   } catch (err) {
     res.status(500).json(apiErr('Kan instellingen niet ophalen.', 'SERVER_ERROR'));
   }
@@ -537,6 +543,18 @@ router.post('/settings', isApiAuth, async (req, res) => {
   try {
     await setUserGitHub(pool, req.sessionUser.id, token, githubUser);
     res.json(apiOk(null));
+  } catch (err) {
+    res.status(500).json(apiErr('Opslaan mislukt.', 'SERVER_ERROR'));
+  }
+});
+
+router.post('/settings/language', isApiAuth, async (req, res) => {
+  const { language } = req.body;
+  const lang = isSupportedLang(language) ? language : DEFAULT_LANG;
+  try {
+    await pool.query('UPDATE users SET language = ? WHERE id = ?', [lang, req.sessionUser.id]);
+    if (req.session.user) req.session.user.language = lang;
+    res.json(apiOk({ language: lang }));
   } catch (err) {
     res.status(500).json(apiErr('Opslaan mislukt.', 'SERVER_ERROR'));
   }

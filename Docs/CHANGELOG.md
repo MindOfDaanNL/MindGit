@@ -16,6 +16,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.2.0] — 2025-07-12
+
+### Added
+- **Multi-language UI** with Dutch (`nl`) and English (`en`) built-in
+  - New `lib/i18n.js` module with a ~200-key dictionary, `t()`, `makeT()`, `clientStrings()`
+  - `users.language` column (`VARCHAR(5) NOT NULL DEFAULT 'nl'`) — stored per dashboard user
+  - Language selector in the Settings page (top card)
+  - `POST /repos/settings/language` (web) and `POST /api/settings/language` (API) endpoints
+  - Session plumbing: `routes/auth.js` loads `user.language` into `req.session.user` at login
+  - `server.js` i18n middleware injects `res.locals.lang`, `res.locals.t`, `res.locals.i18nClient` on every request; client gets `window.I18N` via the header partial
+  - All 10 EJS views converted to use `<%= t('namespace.key') %>` instead of hardcoded strings
+  - Client-side JS uses `window.I18N` for `alert()`/`confirm()` messages and folder-browser loader text
+  - Fallback to `DEFAULT_LANG = 'nl'` on login/error pages before a session exists
+
+### Changed
+- `lib/seed.js` now runs **before** `server.listen` (via async IIFE) so column migrations finish before the first request arrives
+- `lib/seed.js` `migrateLanguageColumn()` uses a literal `DEFAULT 'nl'` in `ALTER TABLE` (MariaDB doesn't support parameterised defaults)
+- `GET /api/settings` response now includes `language` and `languages` fields
+
+### Fixed
+- Migration ran after `server.listen`, causing `Unknown column 'language'` errors on first request after upgrade
+- `ALTER TABLE ... DEFAULT ?` silently failed on MariaDB — replaced with literal `DEFAULT 'nl'`
+
+---
+
 ## [1.1.0] — 2025-07-12
 
 ### Added

@@ -9,112 +9,112 @@
       </span>
       <span id="repoName"><%= repo.name %></span>
     </h1>
-    <p class="page-description">Gedetailleerd overzicht en live sync console.</p>
+    <p class="page-description"><%= t('repoView.subtitle') %></p>
   </div>
   <div class="header-actions">
-    <button id="btnSync" onclick="syncThisRepo()" class="btn btn-primary">Sync Repo</button>
-    <button id="btnAutoSync" onclick="toggleAutoSync()" class="btn btn-secondary">Auto-Sync</button>
-    <a href="/repos" class="btn btn-secondary">Terug</a>
+    <button id="btnSync" onclick="syncThisRepo()" class="btn btn-primary"><%= t('repoView.syncRepo') %></button>
+    <button id="btnAutoSync" onclick="toggleAutoSync()" class="btn btn-secondary"><%= t('repoView.autoSync') %></button>
+    <a href="/repos" class="btn btn-secondary"><%= t('button.back') %></a>
   </div>
 </div>
 
 <div class="repo-meta" id="repoMeta">
   <div class="repo-meta-item">
-    <span class="label">Lokaal pad</span>
+    <span class="label"><%= t('field.localPathShort') %></span>
     <span class="value"><%= repo.path %></span>
   </div>
   <% if (repo.remote) { %>
   <div class="repo-meta-item">
-    <span class="label">Remote</span>
+    <span class="label"><%= t('field.remote') %></span>
     <span class="value" style="color:var(--cyan)">github.com/<%= repo.remote %></span>
   </div>
   <% } %>
   <div class="repo-meta-item">
-    <span class="label">GitHub Account</span>
+    <span class="label"><%= t('field.account') %></span>
     <span class="value">
       <% if (currentAccount) { %>
         <span class="badge badge-neutral"><%= currentAccount.label %> (@<%= currentAccount.github_user %>)</span>
       <% } else { %>
-        <span class="muted">Geen (legacy fallback)</span>
+        <span class="muted"><%= t('repoView.noAccount') %></span>
       <% } %>
     </span>
   </div>
   <% if (repo.branch) { %>
   <div class="repo-meta-item">
-    <span class="label">Branch</span>
+    <span class="label"><%= t('field.branch') %></span>
     <span class="value" id="metaBranch"><%= repo.branch %></span>
   </div>
   <% } %>
   <div class="repo-meta-item">
-    <span class="label">Status</span>
+    <span class="label"><%= t('field.status') %></span>
     <span class="value" id="metaStatus">
-      <% if (repo.changes > 0) { %><span class="badge badge-yellow"><%= repo.changes %> wijzigingen</span><% } %>
-      <% if (repo.behindCount > 0) { %><span class="badge badge-cyan"><%= repo.behindCount %> achter</span><% } %>
-      <% if (repo.aheadCount > 0) { %><span class="badge badge-green"><%= repo.aheadCount %> voor</span><% } %>
-      <% if (repo.changes === 0 && repo.behindCount === 0 && repo.aheadCount === 0) { %><span class="badge badge-green">Up-to-date</span><% } %>
+      <% if (repo.changes > 0) { %><span class="badge badge-yellow"><%= repo.changes %> <%= t('repoView.changes') %></span><% } %>
+      <% if (repo.behindCount > 0) { %><span class="badge badge-cyan"><%= repo.behindCount %> <%= t('repoView.behind') %></span><% } %>
+      <% if (repo.aheadCount > 0) { %><span class="badge badge-green"><%= repo.aheadCount %> <%= t('repoView.ahead') %></span><% } %>
+      <% if (repo.changes === 0 && repo.behindCount === 0 && repo.aheadCount === 0) { %><span class="badge badge-green"><%= t('repoView.upToDate') %></span><% } %>
     </span>
   </div>
 </div>
 
 <div class="section">
-  <div class="section-title">Account &amp; groep wijzigen</div>
+  <div class="section-title"><%= t('repoView.editAccountTitle') %></div>
   <form method="POST" action="/repos/edit/<%= repo.id %>" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;">
     <%- (typeof csrfInput !== 'undefined' ? csrfInput : '') %>
     <div class="form-group" style="flex:1;min-width:240px;margin:0;">
-      <label for="editAccountId">GitHub Account</label>
+      <label for="editAccountId"><%= t('field.account') %></label>
       <select id="editAccountId" name="accountId">
-        <option value="" <%= !repo.account_id ? 'selected' : '' ?>>Legacy fallback</option>
+        <option value="" <%= !repo.account_id ? 'selected' : '' %>><%= t('field.legacyFallback') %></option>
         <% accounts.forEach(function(acc) { %>
           <option value="<%= acc.id %>" <%= currentAccount && currentAccount.id === acc.id ? 'selected' : '' %>><%= acc.label %> (@<%= acc.github_user %>)<%= acc.is_default ? ' [default]' : '' %></option>
         <% }); %>
       </select>
     </div>
     <div class="form-group" style="flex:1;min-width:200px;margin:0;">
-      <label for="editGroupName">Groep / tag</label>
+      <label for="editGroupName"><%= t('field.group') %></label>
       <input type="text" id="editGroupName" name="groupName" value="<%= repo.group_name || '' %>">
     </div>
-    <button type="submit" class="btn btn-primary">Opslaan</button>
+    <button type="submit" class="btn btn-primary"><%= t('button.save') %></button>
   </form>
 </div>
 
 <div class="section">
-  <div class="section-title">Branches</div>
+  <div class="section-title"><%= t('repoView.branchesTitle') %></div>
   <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
     <select id="branchSelect" style="min-width:220px;background:var(--bg-card);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:8px 12px;"></select>
-    <button onclick="switchRepoBranch()" class="btn btn-secondary btn-sm">Wissel naar geselecteerde branch</button>
+    <button onclick="switchRepoBranch()" class="btn btn-secondary btn-sm"><%= t('repoView.switchBranch') %></button>
   </div>
   <div id="branchOutput" class="muted" style="margin-top:8px;font-size:12px;"></div>
 </div>
 
 <div class="section" id="conflictPanel" style="display:none;border-left:4px solid var(--red);">
-  <div class="section-title" style="color:var(--red);">Merge Conflict Gedetecteerd</div>
-  <p class="muted">Automatische sync kon de wijzigingen van de remote niet samenvoegen. Kies een strategie om door te gaan.</p>
+  <div class="section-title" style="color:var(--red);"><%= t('repoView.conflictTitle') %></div>
+  <p class="muted"><%= t('repoView.conflictDesc') %></p>
   <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;">
-    <button onclick="resolveConflict('ours')" class="btn btn-primary btn-sm">Gebruik mijn versie (ours)</button>
-    <button onclick="resolveConflict('theirs')" class="btn btn-secondary btn-sm">Gebruik remote versie (theirs)</button>
-    <button onclick="resolveConflict('abort')" class="btn btn-danger btn-sm">Afbreken</button>
+    <button onclick="resolveConflict('ours')" class="btn btn-primary btn-sm"><%= t('repoView.ours') %></button>
+    <button onclick="resolveConflict('theirs')" class="btn btn-secondary btn-sm"><%= t('repoView.theirs') %></button>
+    <button onclick="resolveConflict('abort')" class="btn btn-danger btn-sm"><%= t('repoView.abort') %></button>
   </div>
   <div id="resolveOutput" class="muted" style="margin-top:8px;font-size:12px;"></div>
 </div>
 
 <div class="section">
-  <div class="section-title">Sync Console</div>
+  <div class="section-title"><%= t('repoView.syncConsole') %></div>
   <div class="console-header">
     <span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span>
-    <span>sync-output</span>
+    <span><%= t('repoView.syncOutput') %></span>
     <span id="autoSyncBadge" style="margin-left:auto;font-size:11px;color:var(--text-muted)"></span>
   </div>
   <div class="sync-console" id="syncConsole" style="border-top:none;border-radius:0 0 8px 8px;">
-    <span class="muted">Klik op "Sync Repo" of "Auto-Sync" om te starten...</span>
+    <span class="muted"><%= t('repoView.syncPlaceholder') %></span>
   </div>
 </div>
 
 <div class="flex-row">
   <div class="section">
-    <div class="section-title">Git Status</div>
+    <div class="section-title"><%= t('repoView.gitStatus') %></div>
     <div class="console-header">
       <span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span>
-      <span>git status --porcelain</span>
+      <span><%= t('repoView.gitStatusCmd') %></span>
     </div>
     <div class="console" id="consoleGitStatus" style="border-top:none;border-radius:0 0 8px 8px;">
       <% if (gitStatus) { %>
@@ -127,16 +127,16 @@
           return line;
         }).join('\n') %>
       <% } else { %>
-        <span class="muted">Geen wijzigingen.</span>
+        <span class="muted"><%= t('repoView.noChanges') %></span>
       <% } %>
     </div>
   </div>
 
   <div class="section">
-    <div class="section-title">Recent Gewijzigde Bestanden</div>
+    <div class="section-title"><%= t('repoView.recentFiles') %></div>
     <div class="console-header">
       <span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span>
-      <span>git diff --name-status</span>
+      <span><%= t('repoView.recentFilesCmd') %></span>
     </div>
     <div class="console" id="consoleChangedFiles" style="border-top:none;border-radius:0 0 8px 8px;">
       <% if (changedFiles) { %>
@@ -148,32 +148,32 @@
           return line;
         }).join('\n') %>
       <% } else { %>
-        <span class="muted">Geen recente wijzigingen.</span>
+        <span class="muted"><%= t('repoView.noRecentChanges') %></span>
       <% } %>
     </div>
   </div>
 </div>
 
 <div class="section">
-  <div class="section-title">Commit Geschiedenis</div>
+  <div class="section-title"><%= t('repoView.commitHistory') %></div>
   <div class="console-header">
     <span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span>
-    <span>git log --oneline -20</span>
+    <span><%= t('repoView.commitHistoryCmd') %></span>
   </div>
   <div class="console" id="consoleLog" style="border-top:none;border-radius:0 0 8px 8px;">
     <% if (logEntries) { %>
 <%= logEntries %>
     <% } else { %>
-      <span class="muted">Geen commits beschikbaar.</span>
+      <span class="muted"><%= t('repoView.noCommits') %></span>
     <% } %>
   </div>
 </div>
 
 <div class="section">
-  <div class="section-title">Sync Logs</div>
+  <div class="section-title"><%= t('repoView.syncLogs') %></div>
   <div class="console" id="syncLogsContainer" style="max-height:300px;">
     <% if (logs.length === 0) { %>
-      <span class="muted">Geen sync logs beschikbaar.</span>
+      <span class="muted"><%= t('repoView.noSyncLogs') %></span>
     <% } else { %>
       <% logs.forEach(function(log) { %>
         <div class="log-entry">
@@ -204,13 +204,15 @@ socket.on('auto-sync-status', function(data) {
   autoSyncActive = data.active;
   var btn = document.getElementById('btnAutoSync');
   var badge = document.getElementById('autoSyncBadge');
+  var onLabel = "<%= t('repoView.stopAutoSync') %>";
+  var offLabel = "<%= t('repoView.autoSync') %>";
   if (data.active) {
-    btn.textContent = 'Stop Auto-Sync';
+    btn.textContent = onLabel;
     btn.className = 'btn btn-danger';
     badge.textContent = 'LIVE';
     badge.style.color = 'var(--green)';
   } else {
-    btn.textContent = 'Auto-Sync';
+    btn.textContent = offLabel;
     btn.className = 'btn btn-secondary';
     badge.textContent = '';
   }
@@ -230,7 +232,7 @@ function addConsoleLine(msg, type) {
 }
 
 function renderColoredLines(text) {
-  if (!text) return '<span class="muted">Geen wijzigingen.</span>';
+  if (!text) return '<span class="muted"><%= t('repoView.noChanges') %></span>';
   return text.split('\n').map(function(line) {
     if (line.indexOf('A\t') === 0 || line.indexOf('A ') === 0) return '<span class="added">' + line + '</span>';
     if (line.indexOf('M\t') === 0 || line.indexOf('M ') === 0) return '<span class="modified">' + line + '</span>';
@@ -249,7 +251,7 @@ function updateUI(data) {
 
   document.getElementById('consoleGitStatus').innerHTML = renderColoredLines(gd.gitStatus);
   document.getElementById('consoleChangedFiles').innerHTML = renderColoredLines(gd.changedFiles);
-  document.getElementById('consoleLog').innerHTML = gd.logEntries || '<span class="muted">Geen commits.</span>';
+  document.getElementById('consoleLog').innerHTML = gd.logEntries || '<span class="muted"><%= t('repoView.noCommits') %></span>';
 
   var ring = document.getElementById('repoStatusRing');
   ring.className = 'repo-status-ring ' + st.color;
@@ -261,17 +263,21 @@ function updateUI(data) {
 
   var metaStatus = document.getElementById('metaStatus');
   var html = '';
-  if (st.changes > 0) html += '<span class="badge badge-yellow">' + st.changes + ' wijzigingen</span> ';
-  if (st.behindCount > 0) html += '<span class="badge badge-cyan">' + st.behindCount + ' achter</span> ';
-  if (st.aheadCount > 0) html += '<span class="badge badge-green">' + st.aheadCount + ' voor</span> ';
-  if (st.changes === 0 && st.behindCount === 0 && st.aheadCount === 0) html += '<span class="badge badge-green">Up-to-date</span>';
+  var chLabel = "<%= t('repoView.changes') %>";
+  var bhLabel = "<%= t('repoView.behind') %>";
+  var ahLabel = "<%= t('repoView.ahead') %>";
+  var upLabel = "<%= t('repoView.upToDate') %>";
+  if (st.changes > 0) html += '<span class="badge badge-yellow">' + st.changes + ' ' + chLabel + '</span> ';
+  if (st.behindCount > 0) html += '<span class="badge badge-cyan">' + st.behindCount + ' ' + bhLabel + '</span> ';
+  if (st.aheadCount > 0) html += '<span class="badge badge-green">' + st.aheadCount + ' ' + ahLabel + '</span> ';
+  if (st.changes === 0 && st.behindCount === 0 && st.aheadCount === 0) html += '<span class="badge badge-green">' + upLabel + '</span>';
   metaStatus.innerHTML = html;
 }
 
 async function syncThisRepo() {
   var el = document.getElementById('syncConsole');
   el.innerHTML = '';
-  el.appendChild(document.createTextNode('Start synchronisatie...\n'));
+  el.appendChild(document.createTextNode(I18N.syncStarting + '\n'));
 
   try {
     var res = await fetch('/repos/sync/' + repoId, {
@@ -281,10 +287,10 @@ async function syncThisRepo() {
     var result = await res.json();
 
     if (result.ok) {
-      addConsoleLine('Sync voltooid. Status wordt bijgewerkt.', 'success');
+      addConsoleLine(I18N.syncComplete, 'success');
       document.getElementById('conflictPanel').style.display = 'none';
     } else {
-      addConsoleLine('Sync mislukt: ' + (result.reason || 'onbekend'), 'danger');
+      addConsoleLine(I18N.syncFailedRepo + (result.reason || I18N.unknownReason), 'danger');
       if (result.reason === 'conflict') {
         document.getElementById('conflictPanel').style.display = 'block';
       }
@@ -304,7 +310,7 @@ async function syncThisRepo() {
     }
 
   } catch (err) {
-    addConsoleLine('Fout: ' + err.message, 'danger');
+    addConsoleLine(I18N.errorPrefixRepo + err.message, 'danger');
   }
 }
 
@@ -319,7 +325,7 @@ function toggleAutoSync() {
 
 async function resolveConflict(strategy) {
   var out = document.getElementById('resolveOutput');
-  out.textContent = 'Bezig met oplossen...';
+  out.textContent = I18N.resolving;
   try {
     var res = await fetch('/api/repos/' + repoId + '/resolve-conflict', {
       method: 'POST',
@@ -328,14 +334,14 @@ async function resolveConflict(strategy) {
     });
     var result = await res.json();
     if (result.success) {
-      out.textContent = 'Conflict opgelost. Sync opnieuw om de status te verversen.';
+      out.textContent = I18N.conflictResolved;
       document.getElementById('conflictPanel').style.display = 'none';
       syncThisRepo();
     } else {
-      out.textContent = result.error || 'Oplossen mislukt.';
+      out.textContent = result.error || I18N.resolveFailed;
     }
   } catch (err) {
-    out.textContent = 'Fout: ' + err.message;
+    out.textContent = I18N.errorPrefixRepo + err.message;
   }
 }
 
@@ -344,7 +350,7 @@ async function loadBranches() {
     var res = await fetch('/api/repos/' + repoId + '/branches');
     var result = await res.json();
     if (!result.success) {
-      document.getElementById('branchOutput').textContent = result.error || 'Kan branches niet laden.';
+      document.getElementById('branchOutput').textContent = result.error || I18N.branchesFailed;
       return;
     }
     var select = document.getElementById('branchSelect');
@@ -358,7 +364,7 @@ async function loadBranches() {
     });
     document.getElementById('branchOutput').textContent = '';
   } catch (err) {
-    document.getElementById('branchOutput').textContent = 'Fout: ' + err.message;
+    document.getElementById('branchOutput').textContent = I18N.errorPrefixRepo + err.message;
   }
 }
 
@@ -366,7 +372,7 @@ async function switchRepoBranch() {
   var select = document.getElementById('branchSelect');
   var branch = select.value;
   if (!branch) return;
-  document.getElementById('branchOutput').textContent = 'Bezig met wisselen...';
+  document.getElementById('branchOutput').textContent = I18N.switching;
   try {
     var res = await fetch('/api/repos/' + repoId + '/branches/switch', {
       method: 'POST',
@@ -375,14 +381,14 @@ async function switchRepoBranch() {
     });
     var result = await res.json();
     if (result.success) {
-      document.getElementById('branchOutput').textContent = 'Huidige branch: ' + result.data.current;
+      document.getElementById('branchOutput').textContent = I18N.currentBranch + result.data.current;
       document.getElementById('metaBranch').textContent = result.data.current;
       loadBranches();
     } else {
-      document.getElementById('branchOutput').textContent = result.error || 'Wisselen mislukt.';
+      document.getElementById('branchOutput').textContent = result.error || I18N.switchFailed;
     }
   } catch (err) {
-    document.getElementById('branchOutput').textContent = 'Fout: ' + err.message;
+    document.getElementById('branchOutput').textContent = I18N.errorPrefixRepo + err.message;
   }
 }
 

@@ -251,6 +251,36 @@ If both are empty, sync will say "401". Open each affected repo's view and use t
 Auto-detect matches the remote owner (the part before `/` in `owner/repo`) against your accounts' `github_user` field. If you have two accounts with the same GitHub username, the first one wins. Explicitly pick an account from the dropdown instead.
 </details>
 
+## Language / i18n
+
+<details>
+<summary><b>Taal wijzigen werkt niet / Language switch doesn't stick</b></summary>
+
+The language is saved per user in the `users.language` column and loaded into the session on login. If the switch doesn't persist:
+
+1. Check the browser dev tools Network tab — `POST /api/settings/language` should return `{ "success": true, "data": { "language": "en" } }`.
+2. Log out and back in — the language is re-loaded from the DB at login. If it resets, the DB column wasn't updated.
+3. If you see `Unknown column 'language' in 'field list'` in the PM2 logs, the auto-migration in `lib/seed.js` didn't run (or failed silently). Restart the server — the migration runs **before** `server.listen()` on every boot.
+</details>
+
+<details>
+<summary><b>Nieuwe vertalingen worden niet getoond / New translations don't appear</b></summary>
+
+You added the key to `lib/i18n.js` but the view still shows the old string. Restart the server — the dictionary is loaded once at startup and not hot-reloaded. After restart, hard-refresh the browser (Ctrl+F5) to clear any cached EJS output.
+</details>
+
+<details>
+<summary><b>Client-side JS still shows hardcoded Dutch text</b></summary>
+
+The `window.I18N` object is populated by `<%- i18nClient %>` in the header partial. If that's missing from the view's header, client-side strings won't be available. Check that `views/partials/header.ejs` includes:
+
+```ejs
+<script>window.I18N = <%- JSON.stringify(i18nClient) %>;</script>
+```
+
+(It should — all existing views extend the same header.)
+</details>
+
 ---
 
 ## Socket.IO / live updates

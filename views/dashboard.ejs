@@ -1,18 +1,18 @@
 <% var page = 'dashboard'; %>
-<%- include('partials/header', { title: 'Dashboard', page: 'dashboard' }) %>
+<%- include('partials/header', { title: t('page.dashboard.title'), page: 'dashboard' }) %>
 
 <div class="page-header">
   <div>
-    <h1>Dashboard</h1>
-    <p class="page-description">Beheer al je Git repositories vanuit een centraal overzicht.</p>
+    <h1><%= t('page.dashboard.title') %></h1>
+    <p class="page-description"><%= t('page.dashboard.subtitle') %></p>
   </div>
   <div class="header-actions">
-    <a href="/repos/create" class="btn btn-success">+ Nieuwe Repo</a>
+    <a href="/repos/create" class="btn btn-success"><%= t('action.newRepo') %></a>
     <form method="POST" action="/repos/sync-all" style="display:inline">
       <%- (typeof csrfInput !== 'undefined' ? csrfInput : '') %>
-      <button type="submit" class="btn btn-primary">Sync Alle Repos</button>
+      <button type="submit" class="btn btn-primary"><%= t('action.syncAll') %></button>
     </form>
-    <a href="/repos/watch" class="btn btn-primary" style="background:linear-gradient(135deg,#7c6cff,#e040fb);">Auto-Sync Watch</a>
+    <a href="/repos/watch" class="btn btn-primary" style="background:linear-gradient(135deg,#7c6cff,#e040fb);"><%= t('action.watch') %></a>
   </div>
 </div>
 
@@ -22,20 +22,20 @@
 <% var offline = repos.filter(function(r){return r.status==='no-git'}).length; %>
 <div class="stats-grid">
   <div class="stat-card">
-    <div class="stat-label">Totaal Repos</div>
+    <div class="stat-label"><%= t('stats.total') %></div>
     <div class="stat-value" style="color: var(--accent);"><%= repos.length %></div>
   </div>
   <div class="stat-card">
-    <div class="stat-label">Up-to-date</div>
+    <div class="stat-label"><%= t('stats.upToDate') %></div>
     <div class="stat-value" style="color: var(--green);"><%= clean %></div>
   </div>
   <div class="stat-card">
-    <div class="stat-label">Actie Nodig</div>
+    <div class="stat-label"><%= t('stats.actionNeeded') %></div>
     <div class="stat-value" style="color: var(--orange);"><%= pending %></div>
   </div>
   <% if (offline > 0) { %>
   <div class="stat-card">
-    <div class="stat-label">Niet gekoppeld</div>
+    <div class="stat-label"><%= t('stats.notLinked') %></div>
     <div class="stat-value" style="color: var(--red);"><%= offline %></div>
   </div>
   <% } %>
@@ -43,16 +43,16 @@
 <% } %>
 
 <div class="form-group" style="max-width: 400px; margin-bottom: 20px;">
-  <input type="text" id="repoSearch" placeholder="Zoek op naam, groep of status..." autocomplete="off">
+  <input type="text" id="repoSearch" placeholder="<%= t('search.placeholder') %>" autocomplete="off">
 </div>
 
 <div class="repo-grid" id="repoGrid">
   <% if (repos.length === 0) { %>
     <div class="empty-state">
       <div class="empty-icon">&#128194;</div>
-      <h3>Geen repositories gevonden</h3>
-      <p>Voeg je eerste repository toe om te beginnen met synchroniseren.</p>
-      <a href="/repos/create" class="btn btn-success">Maak je eerste repo aan</a>
+      <h3><%= t('empty.title') %></h3>
+      <p><%= t('empty.desc') %></p>
+      <a href="/repos/create" class="btn btn-success"><%= t('empty.cta') %></a>
     </div>
   <% } %>
 
@@ -81,17 +81,17 @@
         <div class="badges">
           <% if (repo.account) { %><span class="badge badge-neutral" title="<%= repo.account.label %>">@<%= repo.account.github_user %></span><% } %>
           <% if (repo.branch) { %><span class="badge badge-neutral"><%= repo.branch %></span><% } %>
-          <% if (repo.changes > 0) { %><span class="badge badge-yellow"><%= repo.changes %> gewijzigd</span><% } %>
-          <% if (repo.behindCount > 0) { %><span class="badge badge-cyan"><%= repo.behindCount %> achter</span><% } %>
-          <% if (repo.aheadCount > 0) { %><span class="badge badge-green"><%= repo.aheadCount %> voor</span><% } %>
+          <% if (repo.changes > 0) { %><span class="badge badge-yellow"><%= repo.changes %> <%= t('repoView.changes') %></span><% } %>
+          <% if (repo.behindCount > 0) { %><span class="badge badge-cyan"><%= repo.behindCount %> <%= t('repoView.behind') %></span><% } %>
+          <% if (repo.aheadCount > 0) { %><span class="badge badge-green"><%= repo.aheadCount %> <%= t('repoView.ahead') %></span><% } %>
         </div>
       </div>
       <div class="repo-actions">
-        <button onclick="syncRepo(<%= repo.id %>)" class="btn btn-primary btn-sm">Sync</button>
-        <a href="/repos/view/<%= repo.id %>" class="btn btn-secondary btn-sm">Details</a>
-        <form method="POST" action="/repos/remove/<%= repo.id %>" style="display:inline" onsubmit="return confirm('Verwijder \'<%= repo.name %>\' uit de lijst?')">
+        <button onclick="syncRepo(<%= repo.id %>)" class="btn btn-primary btn-sm"><%= t('button.sync') %></button>
+        <a href="/repos/view/<%= repo.id %>" class="btn btn-secondary btn-sm"><%= t('button.details') %></a>
+        <form method="POST" action="/repos/remove/<%= repo.id %>" style="display:inline" onsubmit="return confirm(I18N.deleteRepoConfirm.replace('{name}', '<%= repo.name.replace(/'/g, "\\'") %>'))">
           <%- (typeof csrfInput !== 'undefined' ? csrfInput : '') %>
-          <button type="submit" class="btn btn-danger btn-sm" title="Verwijderen">&#10005;</button>
+          <button type="submit" class="btn btn-danger btn-sm" title="<%= t('button.delete') %>">&#10005;</button>
         </form>
       </div>
     </div>
@@ -105,9 +105,9 @@ function syncRepo(id) {
       var res = await fetch('/repos/sync/' + id, { method: 'POST', headers: { 'Content-Type': 'application/json' } });
       var data = await res.json();
       if (data.ok) location.reload();
-      else alert('Sync mislukt: ' + (data.reason || 'onbekende fout'));
+      else alert(I18N.syncFailed + (data.reason || I18N.unknownError));
     } catch (err) {
-      alert('Fout: ' + err.message);
+      alert(I18N.errorPrefix + err.message);
     }
   }
   run();

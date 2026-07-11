@@ -19,9 +19,9 @@ This document explains how MindGit fits together internally. Read it if you're c
              │           both share the same service layer
              ▼                                        ▼
 ┌───────────┬────────────┬─────────────┬─────────────┴────┬────────────┐
-│ lib/git.js│ lib/crypto │ lib/settings │ lib/paths.js     │ lib/csrf.js │
-│ (spawnSync│ (AES-GCM)  │ (accounts +  │ (BROWSE_ROOTS    │(double-     │
-│  no shell)│            │  getRepoToken)│  whitelist)      │ submit)     │
+│ lib/git.js│ lib/crypto │ lib/settings │ lib/paths.js     │ lib/csrf.js │ lib/i18n.js│
+│ (spawnSync│ (AES-GCM)  │ (accounts +  │ (BROWSE_ROOTS    │(double-     │ (NL/EN     │
+│  no shell)│            │  getRepoToken)│  whitelist)      │ submit)     │  dict + t())│
 └─────┬─────┴─────┬──────┴──────┬──────┴──────────────────┴────────────┘
       │          │             │
       ▼          ▼             ▼
@@ -47,6 +47,7 @@ This document explains how MindGit fits together internally. Read it if you're c
 - `csrfMiddleware` + `enforceCsrf` from `lib/csrf.js` — mounted **after** `/api/*` so API routes are exempt
 - `express.static('public/')`
 - `express.urlencoded()` + `express.json()` body parsers
+- `i18nMiddleware` from `lib/i18n.js` — injects `res.locals.lang`, `res.locals.t`, `res.locals.i18nClient` on every request so all EJS views can use `<%= t('namespace.key') %>` without per-route plumbing
 - View engine: EJS, views in `views/`
 
 Routes mounted:
@@ -126,12 +127,24 @@ Loads `BROWSE_ROOTS` from `.env`, splits on commas, resolves to absolute. `isWit
 
 Issues a random token, sets it as `XSRF-TOKEN` cookie (httpOnly=false so client JS can read it), and compares it on every non-GET request against the `_csrf` body field or `X-CSRF-Token` header.
 
+#### `lib/i18n.js` — multi-language UI
+
+Self-contained NL/EN dictionary with ~200 keys. Exports:
+
+- `t(key, lang)` — translate a single key
+- `makeT(lang)` — bind a language for repeated lookups
+- `clientStrings()` — return all strings for the current language as a JSON-safe object, injected into `window.I18N` on every page via the header partial
+- `langList` — `[{ code: 'nl', label: 'Nederlands' }, { code: 'en', label: 'English' }]`
+
+No third-party i18n library is used — the entire dictionary lives in one file.
+
 #### `lib/seed.js` — startup migration
 
-Called from `server.js` on boot:
+Called from `server.js` on boot (runs **before** `server.listen()` via an async IIFE):
 
 1. Detect plaintext tokens in `settings.svalue` and re-encrypt them
 2. If `GITHUB_TOKEN`/`GITHUB_USER` are in `.env` but not in the DB, seed them into `settings` (encrypted)
+3. `migrateLanguageColumn()` — adds `users.language VARCHAR(5) NOT NULL DEFAULT 'nl'` if missing (uses a literal `DEFAULT 'nl'` because MariaDB rejects parameterised defaults in ALTER TABLE)
 
 #### `lib/error.js` — 404 + 500 handlers
 
@@ -224,6 +237,7 @@ users
   id (PK)
   username (UNIQUE)
   password (bcrypt hash)
+  language (VARCHAR(5) NOT NULL DEFAULT 'nl')  ── per-user UI language
   github_user          ─┐ legacy fallback
   github_token_encrypted├─ (single-account model, kept for backwards compat)
   created_at           ─┘
@@ -292,7 +306,9 @@ The client → server and server → client events used by the dashboard's watch
 
 ---
 
-## Migration flow
+## Migration flows
+
+### Multi-account migration (v1.0 → v1.1)
 
 When upgrading from a legacy single-token install:
 
@@ -317,6 +333,19 @@ When upgrading from a legacy single-token install:
   │
   └─ done
 ```
+
+### Language column auto-migration (v1.1 → v1.2)
+
+No manual script needed. On every boot `lib/seed.js` checks for the `users.language` column and adds it if missing:
+
+```
+[server.js] async IIFE
+  │ seedSettingsFromEnv()     ← encrypt legacy tokens, seed .env values
+  │ migrateLanguageColumn()   ← ALTER TABLE users ADD COLUMN language VARCHAR(5) NOT NULL DEFAULT 'nl'
+  │ server.listen()           ← now safe to accept requests
+```
+
+This runs automatically — no operator action required. See [server.js bootstrap](#1-http-entry--serverjs).
 
 See [MIGRATION steps in README](../README.md#-migration-existing-installs).
 

@@ -23,6 +23,8 @@ Welcome to the MindGit documentation hub. The docs are split into focused files 
 
 **"Setup done, how do I add my second GitHub account?"** → [MULTI_ACCOUNT.md](./MULTI_ACCOUNT.md).
 
+**"How do I change the UI language?"** → Settings page → first card "Taal / Language". See [API.md](./API.md) §Language endpoints for the API.
+
 **"Something broke"** → [TROUBLESHOOTING.md](./TROUBLESHOOTING.md).
 
 **"I want to build my own client"** → [API.md](./API.md).
@@ -65,3 +67,4 @@ If you add a new `.env` variable: update [CONFIGURATION.md](./CONFIGURATION.md) 
 If you add a new DB column: update `schema.sql`, [ARCHITECTURE.md](./ARCHITECTURE.md) §Database schema, and (if applicable) the migration script + [INSTALL.md](./INSTALL.md).
 If you add a new API endpoint: document it in [API.md](./API.md).
 If you add a new view: mention it in [ARCHITECTURE.md](./ARCHITECTURE.md) §Views and add usage notes where relevant.
+If you add or change UI strings: add/update keys in both `nl` and `en` dictionaries in `lib/i18n.js`.

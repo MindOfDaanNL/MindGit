@@ -21,6 +21,7 @@ const { csrfMiddleware, enforceCsrf } = require('./lib/csrf');
 const { notFound, errorHandler } = require('./lib/error');
 const { seedSettingsFromEnv } = require('./lib/seed');
 const { getUserGitHub, getRepoToken } = require('./lib/settings');
+const { DEFAULT_LANG, makeT, clientStrings, isSupportedLang } = require('./lib/i18n');
 
 const corsMiddleware = require('cors')({
   origin: true,
@@ -125,6 +126,21 @@ app.use((req, res, next) => {
   if (res.locals.csrfToken) {
     res.cookie('XSRF-TOKEN', res.locals.csrfToken, { httpOnly: false, sameSite: 'lax' });
   }
+  next();
+});
+
+// --- i18n middleware ------------------------------------------------------
+// Stelt res.locals.lang en res.locals.t in voor elke request. Op de
+// login- en error-pagina's is er geen ingelogde user, dus daar vallen we
+// terug op DEFAULT_LANG. De gekozen taal komt uit req.session.user.language
+// (geladen bij login in routes/auth.js).
+app.use((req, res, next) => {
+  const lang = req.session.user && isSupportedLang(req.session.user.language)
+    ? req.session.user.language
+    : DEFAULT_LANG;
+  res.locals.lang = lang;
+  res.locals.t = makeT(lang);
+  res.locals.i18nClient = clientStrings(lang);
   next();
 });
 
@@ -317,14 +333,21 @@ app.use(notFound);
 app.use(errorHandler);
 
 const PORT = parseInt(process.env.PORT || '3050', 10);
-server.listen(PORT, async () => {
-  console.log(`GitHub Manager draait op http://localhost:${PORT}`);
+
+(async () => {
+  // Voer migraties/seeds UIT voor de server gaat luisteren, zodat
+  // kolommen zoals users.language bestaan voordat de eerste request
+  // binnenkomt.
   try {
     await seedSettingsFromEnv(pool);
   } catch (e) {
-    console.warn('Kon seed vanuit .env niet uitvoeren:', e.message);
+    console.warn('Kon seed/migratie niet uitvoeren:', e.message);
   }
-});
+
+  server.listen(PORT, () => {
+    console.log(`GitHub Manager draait op http://localhost:${PORT}`);
+  });
+})();
 
 // Netjes afsluiten
 process.on('SIGINT', () => {

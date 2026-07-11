@@ -3,6 +3,7 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const pool = require('../db');
+const { DEFAULT_LANG, isSupportedLang } = require('../lib/i18n');
 
 const router = express.Router();
 
@@ -32,7 +33,11 @@ router.post('/login', async (req, res) => {
       return res.redirect('/login');
     }
 
-    req.session.user = { id: user.id, username: user.username };
+    req.session.user = {
+      id: user.id,
+      username: user.username,
+      language: isSupportedLang(user.language) ? user.language : DEFAULT_LANG,
+    };
     req.flash('success', 'Welkom terug, ' + user.username + '!');
     res.redirect('/dashboard');
   } catch (err) {

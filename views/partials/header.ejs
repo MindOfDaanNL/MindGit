@@ -1,11 +1,12 @@
 <!DOCTYPE html>
-<html lang="nl">
+<html lang="<%= typeof lang !== 'undefined' ? lang : 'nl' %>">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="csrf-token" content="<%= typeof csrfToken !== 'undefined' ? csrfToken : '' %>">
   <title><%= typeof title !== 'undefined' ? title + ' - ' : '' %>MindGit</title>
   <link rel="stylesheet" href="/style.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>&#128230;</text></svg>">
 </head>
 <body>
   <% var p = typeof page !== 'undefined' ? page : ''; %>
@@ -21,25 +22,25 @@
       </div>
 
       <nav class="sidebar-nav">
-        <div class="nav-section">Hoofdmenu</div>
+        <div class="nav-section"><%= t('nav.main') %></div>
         <a href="/repos" class="<%= p === 'dashboard' ? 'active' : '' %>">
-          <span class="nav-icon">&#9632;</span> Dashboard
+          <span class="nav-icon">&#9632;</span> <%= t('nav.dashboard') %>
         </a>
         <a href="/repos/create" class="<%= p === 'create' ? 'active' : '' %>">
-          <span class="nav-icon">+</span> Nieuwe Repository
+          <span class="nav-icon">+</span> <%= t('nav.newRepo') %>
         </a>
         <a href="/repos/add" class="<%= p === 'add' ? 'active' : '' %>">
-          <span class="nav-icon">&#8618;</span> Repo Toevoegen
+          <span class="nav-icon">&#8618;</span> <%= t('nav.addRepo') %>
         </a>
-        <div class="nav-section">Acties</div>
+        <div class="nav-section"><%= t('nav.actions') %></div>
         <a href="/repos/sync-all">
-          <span class="nav-icon">&#8635;</span> Sync Alle Repos
+          <span class="nav-icon">&#8635;</span> <%= t('nav.syncAll') %>
         </a>
         <a href="/repos/watch" class="<%= p === 'watch' ? 'active' : '' %>">
-          <span class="nav-icon">&#128260;</span> Auto-Sync Watch
+          <span class="nav-icon">&#128260;</span> <%= t('nav.autoSyncWatch') %>
         </a>
         <a href="/repos/settings" class="<%= p === 'settings' ? 'active' : '' %>">
-          <span class="nav-icon">&#9881;</span> Instellingen
+          <span class="nav-icon">&#9881;</span> <%= t('nav.settings') %>
         </a>
       </nav>
 
@@ -48,10 +49,10 @@
           <div class="user-avatar"><%= user.username.charAt(0).toUpperCase() %></div>
           <div>
             <div class="user-name"><%= user.username %></div>
-            <div class="user-role">Administrator</div>
+            <div class="user-role"><%= t('user.role') %></div>
           </div>
         </div>
-        <a href="/logout" class="btn-logout">&#10149; Uitloggen</a>
+        <a href="/logout" class="btn-logout">&#10149; <%= t('user.logout') %></a>
       </div>
     </aside>
     <main class="main-content">
@@ -65,4 +66,7 @@
           <div class="alert alert-success">&#10003; <%= msg %></div>
         <% }); %>
       <% } %>
+<script>
+window.I18N = <%- JSON.stringify(typeof i18nClient !== 'undefined' ? i18nClient : {}) %>;
+</script>
 <script src="/app.js"></script>

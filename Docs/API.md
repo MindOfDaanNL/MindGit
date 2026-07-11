@@ -58,6 +58,7 @@ Logs a user in and returns a bearer token.
   "data": {
     "id": 1,
     "username": "admin",
+    "language": "nl",
     "token": "f3c9...hex..."
   }
 }
@@ -77,11 +78,11 @@ Invalidates the current bearer token and destroys the session.
 
 ### GET `/api/auth/me`
 
-Returns the current user.
+Returns the current user (including language preference).
 
 **Response:**
 ```json
-{ "success": true, "data": { "id": 1, "username": "admin" } }
+{ "success": true, "data": { "id": 1, "username": "admin", "language": "nl" } }
 ```
 
 ---
@@ -379,6 +380,11 @@ Resolve a merge conflict left behind by an aborted sync.
   "success": true,
   "data": {
     "githubUser": "MindOfDaanNL",
+    "language": "nl",
+    "languages": [
+      { "code": "nl", "label": "Nederlands" },
+      { "code": "en", "label": "English" }
+    ],
     "accounts": [
       { "id": 2, "label": "Standaard", "github_user": "MindOfDaanNL", "is_default": 1 }
     ]
@@ -499,6 +505,38 @@ Delete an account. Repos bound to it get `account_id = NULL` (via `ON DELETE SET
 Mark an account as the default. All other accounts of this user get `is_default = 0`.
 
 **Response:** `{ "success": true, "data": null }`
+
+---
+
+## Language endpoints
+
+### GET `/api/settings`
+
+Returns the current user's language preference and available languages (see [Settings endpoints](#settings-endpoints-legacy) above).
+
+### POST `/api/settings/language`
+
+Update the UI language for the current user. Persisted in `users.language` and reflected in the session immediately.
+
+**Request body:**
+```json
+{ "language": "en" }
+```
+
+| Field | Required | Description |
+| --- | --- | --- |
+| `language` | ✅ | One of `"nl"` (Nederlands) or `"en"` (English) |
+
+**Response (200):**
+```json
+{
+  "success": true,
+  "data": { "language": "en" }
+}
+```
+
+**Errors:**
+- `400` `INVALID_LANGUAGE` — the value is not one of the supported language codes
 
 ---
 

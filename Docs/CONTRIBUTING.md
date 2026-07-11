@@ -47,6 +47,17 @@ These are non-negotiable:
 - ✅ Every non-GET route under `/repos/*` must have CSRF protection (it's auto-applied by the global middleware, but don't bypass it)
 - ✅ Every route that touches a user's data must filter by `user_id` in the SQL query
 
+### i18n (translations)
+
+- All user-facing strings must use the i18n system — no hardcoded text in views.
+- **EJS:** `<%= t('namespace.key') %>` (injected globally via `res.locals.t`).
+- **Client JS:** `window.I18N.namespaceKey` (injected via header partial). Use `replace('{placeholder}', val)` for dynamic values.
+- **Adding a new string:**
+  1. Add the key to both `nl` and `en` dictionaries in `lib/i18n.js`
+  2. Use it in the view with `<%= t('namespace.key') %>`
+  3. If the string appears in client-side JS (alerts, confirms), add it to the `client: true` section so it's exported in `clientStrings()`
+- Run `node --check lib/i18n.js` to verify no syntax errors after editing.
+
 ### EJS templates
 
 - Use `<%= %>` for HTML-escaped output. Use `<%- %>` **only** for trusted includes (`partials/`), CSRF token fields, or HTML you generated server-side.

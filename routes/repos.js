@@ -31,6 +31,7 @@ const {
   getRepoToken,
   detectAccountForRemote,
 } = require('../lib/settings');
+const { langList, isSupportedLang, DEFAULT_LANG } = require('../lib/i18n');
 
 const router = express.Router();
 
@@ -105,7 +106,7 @@ router.get('/', async (req, res) => {
 
 router.get('/create', async (req, res) => {
   const accounts = await listAccountsMeta(pool, req.session.user.id);
-  res.render('create-repo', { accounts, browseRoot: BROWSE_ROOTS[0] || '/home' });
+  res.render('create-repo', { accounts });
 });
 
 router.post('/create', async (req, res) => {
@@ -212,7 +213,7 @@ router.post('/create', async (req, res) => {
 
 router.get('/add', async (req, res) => {
   const accounts = await listAccountsMeta(pool, req.session.user.id);
-  res.render('add-repo', { accounts, browseRoot: BROWSE_ROOTS[0] || '/home' });
+  res.render('add-repo', { accounts });
 });
 
 router.post('/add', async (req, res) => {
@@ -436,11 +437,14 @@ router.get('/watch', async (req, res) => {
 
 router.get('/settings', async (req, res) => {
   const accounts = await listAccountsMeta(pool, req.session.user.id);
-  const [user] = await pool.query('SELECT github_user FROM users WHERE id = ?', [req.session.user.id]);
+  const [user] = await pool.query('SELECT github_user, language FROM users WHERE id = ?', [req.session.user.id]);
+  const currentLang = isSupportedLang(user && user.language) ? user.language : DEFAULT_LANG;
   res.render('settings', {
     accounts,
     githubUser: user ? user.github_user : '',
     token: '', // backward compat met EJS template indien nodig
+    langList,
+    currentLang,
   });
 });
 
@@ -494,6 +498,22 @@ router.post('/accounts/:id/default', async (req, res) => {
     req.flash('error', 'Kon default account niet wijzigen.');
   }
   res.redirect('/repos/settings');
+});
+
+// Language preference
+router.post('/settings/language', async (req, res) => {
+  const { language } = req.body;
+  const lang = isSupportedLang(language) ? language : DEFAULT_LANG;
+  try {
+    await pool.query('UPDATE users SET language = ? WHERE id = ?', [lang, req.session.user.id]);
+    // Update sessie direct zodat de volgende request de nieuwe taal gebruikt
+    if (req.session.user) req.session.user.language = lang;
+    req.flash('success', req.app.locals.t ? req.app.locals.t('language.saved') : 'Taalvoorkeur opgeslagen.');
+    res.redirect('/repos/settings');
+  } catch (err) {
+    req.flash('error', 'Opslaan mislukt.');
+    res.redirect('/repos/settings');
+  }
 });
 
 // Legacy single-token endpoint (backwards compatible, schrijft naar users tabel)

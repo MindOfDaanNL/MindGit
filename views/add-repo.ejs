@@ -1,78 +1,91 @@
 <% var page = 'add'; %>
-<%- include('partials/header', { title: 'Repo Toevoegen', page: 'add' }) %>
+<%- include('partials/header', { title: t('page.add.title'), page: 'add' }) %>
 
 <div class="page-header">
   <div>
-    <h1>Repository Toevoegen</h1>
-    <p class="page-description">Voeg een bestaande lokale Git repository toe aan de manager.</p>
+    <h1><%= t('page.add.title') %></h1>
+    <p class="page-description"><%= t('page.add.subtitle') %></p>
   </div>
 </div>
 
 <div class="form-container" style="max-width:680px;">
   <div class="form-card">
-    <h2>Bestaande repository</h2>
-    <p class="subtitle">Koppel een lokale map die al een Git repository is.</p>
+    <h2><%= t('add.existingTitle') %></h2>
+    <p class="subtitle"><%= t('add.existingDesc') %></p>
 
     <% if (accounts.length === 0) { %>
-      <div class="alert alert-danger" style="margin-bottom:16px;">
-        Je hebt nog geen GitHub account gekoppeld. Ga naar <a href="/repos/settings">Instellingen</a> om er &eacute;&eacute;n toe te voegen.
+      <div class="alert alert-danger" style="margin-bottom:16px;" id="noAccountAlert">
+        <span id="noAccountPrefix"></span> <a href="/repos/settings"><%= t('alert.noAccountsLink') %></a> <span id="noAccountSuffix"></span>
       </div>
     <% } %>
 
     <form method="POST" action="/repos/add">
       <%- (typeof csrfInput !== 'undefined' ? csrfInput : '') %>
       <div class="form-group">
-        <label for="name">Naam *</label>
-        <input type="text" id="name" name="name" required autofocus placeholder="bv. Discord Bot">
-        <span class="help-text">Een herkenbare naam voor in het dashboard.</span>
+        <label for="name"><%= t('field.name') %></label>
+        <input type="text" id="name" name="name" required autofocus placeholder="<%= t('placeholder.name') %>">
+        <span class="help-text"><%= t('field.nameHint') %></span>
       </div>
       <div class="form-group">
-        <label for="accountId">GitHub Account</label>
+        <label for="accountId"><%= t('field.account') %></label>
         <select id="accountId" name="accountId" <%= accounts.length === 0 ? 'disabled' : '' %>>
-          <option value="" selected>Auto-detecteren op basis van remote</option>
+          <option value="" selected><%= t('field.accountAuto') %></option>
           <% accounts.forEach(function(acc) { %>
             <option value="<%= acc.id %>"><%= acc.label %> (@<%= acc.github_user %>)<%= acc.is_default ? ' [default]' : '' %></option>
           <% }); %>
         </select>
-        <span class="help-text">Standaard wordt de eigenaar van de remote automatisch gekoppeld aan het juiste account, indien aanwezig.</span>
+        <span class="help-text"><%= t('field.accountAutoHint') %></span>
       </div>
       <div class="form-group">
-        <label for="groupName">Groep / tag</label>
-        <input type="text" id="groupName" name="groupName" placeholder="bv. servers, bots, websites">
-        <span class="help-text">Optioneel: categoriseer de repository.</span>
+        <label for="groupName"><%= t('field.group') %></label>
+        <input type="text" id="groupName" name="groupName" placeholder="<%= t('placeholder.group') %>">
+        <span class="help-text"><%= t('field.groupHint') %></span>
       </div>
       <div class="form-group">
-        <label for="localPath">Lokaal pad *</label>
-        <input type="text" id="localPath" name="localPath" required placeholder="Klik op een map of typ een pad..." autocomplete="off">
-        <span class="help-text">Selecteer een map hieronder of typ handmatig een pad. Mappen met een <span class="badge badge-orange" style="display:inline;padding:0 4px;">GIT</span> tag zijn Git repositories.</span>
+        <label for="localPath"><%= t('field.localPath') %></label>
+        <input type="text" id="localPath" name="localPath" required placeholder="<%= t('placeholder.localPath') %>" autocomplete="off">
+        <span class="help-text"><%= t('field.localPathHint') %></span>
         <div class="folder-browser" id="folderBrowser">
           <div class="fb-breadcrumbs" id="fbBreadcrumbs"></div>
           <div class="fb-list" id="fbList">
-            <div class="fb-loading">Laden...</div>
+            <div class="fb-loading"><%= t('loader.loading') %></div>
           </div>
           <div class="fb-selected-path" id="fbSelectedPath" style="display:none">
             <span>&#128193;</span>
             <span id="fbSelectedText"></span>
-            <button type="button" class="fb-select-btn" onclick="selectFolder()">Selecteren</button>
+            <button type="button" class="fb-select-btn" onclick="selectFolder()"><%= t('button.select') %></button>
           </div>
         </div>
       </div>
       <div class="form-group">
-        <label for="remote">GitHub remote</label>
-        <input type="text" id="remote" name="remote" placeholder="bv. MindFramework-project/mf_Discordbot">
-        <span class="help-text">Optioneel: de GitHub user/repo combinatie voor sync.</span>
+        <label for="remote"><%= t('field.remote') %></label>
+        <input type="text" id="remote" name="remote" placeholder="<%= t('placeholder.remote') %>">
+        <span class="help-text"><%= t('field.remoteHint') %></span>
       </div>
       <div class="form-actions">
-        <button type="submit" class="btn btn-success">Repository Toevoegen</button>
-        <a href="/repos" class="btn btn-secondary">Annuleren</a>
+        <button type="submit" class="btn btn-success"><%= t('button.add') %></button>
+        <a href="/repos" class="btn btn-secondary"><%= t('button.cancel') %></a>
       </div>
     </form>
   </div>
 </div>
 
 <script>
+(function() {
+  var prefix = document.getElementById('noAccountPrefix');
+  var suffix = document.getElementById('noAccountSuffix');
+  if (prefix && suffix) {
+    var raw = "<%= t('alert.noAccounts') %>";
+    var parts = raw.split('{link}');
+    prefix.textContent = parts[0] || '';
+    suffix.textContent = parts.length > 1 ? parts[1] : '';
+  }
+})();
+
 var currentPath = '<%= typeof browseRoot !== "undefined" && browseRoot ? browseRoot : "/home" %>';
 var selectedFolder = null;
+
+function L(key) { return (window.I18N && window.I18N[key]) || key; }
 
 function buildBreadcrumbs(fullPath) {
   if (!fullPath || fullPath === '/') {
@@ -95,7 +108,7 @@ function buildBreadcrumbs(fullPath) {
 async function navigateTo(dirPath) {
   currentPath = dirPath;
   document.getElementById('fbBreadcrumbs').innerHTML = buildBreadcrumbs(dirPath);
-  document.getElementById('fbList').innerHTML = '<div class="fb-loading">Laden...</div>';
+  document.getElementById('fbList').innerHTML = '<div class="fb-loading">' + L('loaderLoading') + '</div>';
   document.getElementById('fbSelectedPath').style.display = 'none';
   selectedFolder = null;
 
@@ -104,7 +117,7 @@ async function navigateTo(dirPath) {
     var data = await res.json();
     renderEntries(data);
   } catch (e) {
-    document.getElementById('fbList').innerHTML = '<div class="fb-loading">Fout bij laden.</div>';
+    document.getElementById('fbList').innerHTML = '<div class="fb-loading">' + L('loaderError') + '</div>';
   }
 }
 
@@ -115,7 +128,7 @@ function renderEntries(data) {
     return;
   }
   if (data.entries.length === 0) {
-    list.innerHTML = '<div class="fb-loading">Lege map</div>';
+    list.innerHTML = '<div class="fb-loading">' + L('loaderEmpty') + '</div>';
     return;
   }
 
@@ -123,7 +136,7 @@ function renderEntries(data) {
   if (data.parent !== null && data.parent !== data.path) {
     html += '<div class="fb-entry" onclick="navigateTo(\'' + data.parent.replace(/'/g, "\\'") + '\')">';
     html += '<span class="fb-icon">&#8617;</span>';
-    html += '<span class="fb-name" style="color:var(--text-muted)">.. (terug)</span>';
+    html += '<span class="fb-name" style="color:var(--text-muted)">' + L('loaderBack') + '</span>';
     html += '</div>';
   }
 

@@ -1,88 +1,106 @@
 <% var page = 'create'; %>
-<%- include('partials/header', { title: 'Nieuwe Repository', page: 'create' }) %>
+<%- include('partials/header', { title: t('page.create.title'), page: 'create' }) %>
 
 <div class="page-header">
   <div>
-    <h1>Nieuwe Repository</h1>
-    <p class="page-description">Maak een repository aan op GitHub en koppel een lokale map.</p>
+    <h1><%= t('page.create.title') %></h1>
+    <p class="page-description"><%= t('page.create.subtitle') %></p>
   </div>
 </div>
 
 <div class="form-container" style="max-width:680px;">
   <div class="form-card">
-    <h2>Repository details</h2>
-    <p class="subtitle">Vul de gegevens in om een nieuwe GitHub repository te maken.</p>
+    <h2><%= t('create.detailsTitle') %></h2>
+    <p class="subtitle"><%= t('create.detailsDesc') %></p>
 
     <% if (accounts.length === 0) { %>
-      <div class="alert alert-danger" style="margin-bottom:16px;">
-        Je hebt nog geen GitHub account gekoppeld. Ga naar <a href="/repos/settings">Instellingen</a> om er &eacute;&eacute;n toe te voegen.
+      <div class="alert alert-danger" style="margin-bottom:16px;" id="noAccountAlert">
+        <span id="noAccountPrefix"></span> <a href="/repos/settings"><%= t('alert.noAccountsLink') %></a> <span id="noAccountSuffix"></span>
       </div>
     <% } %>
 
     <form method="POST" action="/repos/create">
       <%- (typeof csrfInput !== 'undefined' ? csrfInput : '') %>
       <div class="form-group">
-        <label for="accountId">GitHub Account *</label>
+        <label for="accountId"><%= t('field.account') %> *</label>
         <select id="accountId" name="accountId" required <%= accounts.length === 0 ? 'disabled' : '' %>>
           <% accounts.forEach(function(acc) { %>
             <option value="<%= acc.id %>" <%= acc.is_default ? 'selected' : '' %>><%= acc.label %> (@<%= acc.github_user %>)<%= acc.is_default ? ' [default]' : '' %></option>
           <% }); %>
         </select>
-        <span class="help-text">Deze repo wordt aangemaakt onder dit GitHub account.</span>
+        <span class="help-text"><%= t('field.accountHint') %></span>
       </div>
       <div class="fb-full-preview" id="fbRemotePreview" style="display:none;margin-top:-4px;margin-bottom:12px;padding:8px 12px;background:var(--accent-glow);border-radius:6px;font-size:12px;font-family:'JetBrains Mono',monospace;color:var(--accent);">
-        Remote: <strong id="fbRemotePreviewPath"></strong>
+        <span id="remoteLabel">Remote</span>: <strong id="fbRemotePreviewPath"></strong>
       </div>
       <div class="form-group">
-        <label for="repoName">Repository naam *</label>
-        <input type="text" id="repoName" name="repoName" required autofocus placeholder="bv. mf_server">
+        <label for="repoName"><%= t('field.repoName') %></label>
+        <input type="text" id="repoName" name="repoName" required autofocus placeholder="<%= t('placeholder.repoName') %>">
       </div>
       <div class="form-group">
-        <label for="description">Beschrijving</label>
-        <input type="text" id="description" name="description" placeholder="Optionele beschrijving voor deze repository">
+        <label for="description"><%= t('field.description') %></label>
+        <input type="text" id="description" name="description" placeholder="<%= t('placeholder.description') %>">
       </div>
       <div class="form-group">
-        <label for="groupName">Groep / tag</label>
-        <input type="text" id="groupName" name="groupName" placeholder="bv. servers, bots, websites">
-        <span class="help-text">Optioneel: categoriseer de repository.</span>
+        <label for="groupName"><%= t('field.group') %></label>
+        <input type="text" id="groupName" name="groupName" placeholder="<%= t('placeholder.group') %>">
+        <span class="help-text"><%= t('field.groupHint') %></span>
       </div>
       <div class="form-group">
         <label class="checkbox-group">
           <input type="checkbox" name="isPrivate">
-          <span>Private repository</span>
+          <span><%= t('field.private') %></span>
         </label>
       </div>
       <div class="form-group">
-        <label for="localPath">Lokaal pad *</label>
-        <input type="text" id="localPath" name="localPath" required placeholder="Klik op een map of typ een pad..." autocomplete="off">
-        <span class="help-text" id="pathHelp">Selecteer de <strong>bovenliggende</strong> map. De repo wordt aangemaakt als submap met de repository naam.</span>
+        <label for="localPath"><%= t('field.localPath') %></label>
+        <input type="text" id="localPath" name="localPath" required placeholder="<%= t('placeholder.localPath') %>" autocomplete="off">
+        <span class="help-text" id="pathHelp"><%= t('field.localPathHint') %></span>
         <div class="folder-browser" id="folderBrowser">
           <div class="fb-breadcrumbs" id="fbBreadcrumbs"></div>
           <div class="fb-list" id="fbList">
-            <div class="fb-loading">Laden...</div>
+            <div class="fb-loading"><%= t('loader.loading') %></div>
           </div>
           <div class="fb-selected-path" id="fbSelectedPath" style="display:none">
             <span>&#128193;</span>
             <span id="fbSelectedText"></span>
-            <button type="button" class="fb-select-btn" onclick="selectFolder()">Selecteren</button>
+            <button type="button" class="fb-select-btn" onclick="selectFolder()"><%= t('button.select') %></button>
           </div>
         </div>
         <div class="fb-full-preview" id="fbFullPreview" style="display:none;margin-top:8px;padding:8px 12px;background:var(--accent-glow);border-radius:6px;font-size:12px;font-family:'JetBrains Mono',monospace;color:var(--accent);">
-          Volledig pad: <strong id="fbFullPath"></strong>
+          <span><%= t('field.fullPathPrefix') %></span><strong id="fbFullPath"></strong>
         </div>
       </div>
       <div class="form-actions">
-        <button type="submit" class="btn btn-success">Repository Aanmaken</button>
-        <a href="/repos" class="btn btn-secondary">Annuleren</a>
+        <button type="submit" class="btn btn-success"><%= t('button.create') %></button>
+        <a href="/repos" class="btn btn-secondary"><%= t('button.cancel') %></a>
       </div>
     </form>
   </div>
 </div>
 
 <script>
+// Vul no-account alert met vertaalde tekst (split omdat er een link tussenin staat)
+(function() {
+  var prefix = document.getElementById('noAccountPrefix');
+  var suffix = document.getElementById('noAccountSuffix');
+  if (prefix && suffix) {
+    var raw = "<%= t('alert.noAccounts') %>";
+    var parts = raw.split('{link}');
+    prefix.textContent = parts[0] || '';
+    suffix.textContent = parts.length > 1 ? parts[1] : '';
+  }
+  var remoteLabel = document.getElementById('remoteLabel');
+  if (remoteLabel) remoteLabel.textContent = "github.com".indexOf('://') === -1 ? 'Remote' : 'Remote';
+  // Always set Remote label (same in both langs, but kept explicit)
+  if (remoteLabel) remoteLabel.textContent = 'Remote';
+})();
+
 var currentPath = '<%= typeof browseRoot !== "undefined" && browseRoot ? browseRoot : "/home" %>';
 var selectedFolder = null;
 var showHidden = false;
+
+function L(key) { return (window.I18N && window.I18N[key]) || key; }
 
 function buildBreadcrumbs(fullPath) {
   if (!fullPath || fullPath === '/') {
@@ -105,7 +123,7 @@ function buildBreadcrumbs(fullPath) {
 async function navigateTo(dirPath) {
   currentPath = dirPath;
   document.getElementById('fbBreadcrumbs').innerHTML = buildBreadcrumbs(dirPath);
-  document.getElementById('fbList').innerHTML = '<div class="fb-loading">Laden...</div>';
+  document.getElementById('fbList').innerHTML = '<div class="fb-loading">' + L('loaderLoading') + '</div>';
   document.getElementById('fbSelectedPath').style.display = 'none';
   selectedFolder = null;
 
@@ -114,7 +132,7 @@ async function navigateTo(dirPath) {
     var data = await res.json();
     renderEntries(data);
   } catch (e) {
-    document.getElementById('fbList').innerHTML = '<div class="fb-loading">Fout bij laden.</div>';
+    document.getElementById('fbList').innerHTML = '<div class="fb-loading">' + L('loaderError') + '</div>';
   }
 }
 
@@ -125,7 +143,7 @@ function renderEntries(data) {
     return;
   }
   if (data.entries.length === 0) {
-    list.innerHTML = '<div class="fb-loading">Lege map</div>';
+    list.innerHTML = '<div class="fb-loading">' + L('loaderEmpty') + '</div>';
     return;
   }
 
@@ -133,7 +151,7 @@ function renderEntries(data) {
   if (data.parent !== null && data.parent !== data.path) {
     html += '<div class="fb-entry" onclick="navigateTo(\'' + data.parent.replace(/'/g, "\\'") + '\')">';
     html += '<span class="fb-icon">&#8617;</span>';
-    html += '<span class="fb-name" style="color:var(--text-muted)">.. (terug)</span>';
+    html += '<span class="fb-name" style="color:var(--text-muted)">' + L('loaderBack') + '</span>';
     html += '</div>';
   }
 

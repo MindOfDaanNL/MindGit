@@ -63,6 +63,7 @@
 - 🌿 **Branch switcher** — list and switch branches from the repo view
 - ⚖️ **Conflict resolution** — choose `ours` / `theirs` / `abort` from the UI when a merge fails
 - 📊 **Status badges** — up-to-date, uncommitted, ahead/behind counts, per-repo account badge
+- 🌐 **Multi-language UI** — Dutch and English built-in, switchable per user and persisted in the database
 
 ### Security
 - 🔒 **AES-256-GCM encrypted tokens** — GitHub tokens never leave your DB in plaintext
@@ -414,8 +415,9 @@ MindGit/
 │   ├── csrf.js            # CSRF middleware
 │   ├── error.js           # 404 + error handlers
 │   ├── git.js             # Safe git executor (token via http.extraHeader, no shell)
+│   ├── i18n.js            # NL/EN translation dictionary (~200 keys), t(), clientStrings()
 │   ├── paths.js           # BROWSE_ROOTS whitelist helpers
-│   ├── seed.js            # Encrypt legacy tokens + seed .env values on startup
+│   ├── seed.js            # Encrypt legacy tokens + seed .env values + migrate users.language on startup
 │   └── settings.js        # Multi-account CRUD + getRepoToken
 │
 ├── routes/
@@ -527,6 +529,18 @@ Open **Settings** → click **Bewerken** on the account → paste the new token 
 <summary><b>Why a separate <code>github_accounts</code> table instead of just <code>users.github_user</code>?</b></summary>
 
 Because one dashboard user may legitimately own multiple GitHub identities (personal, work, client projects). The new table makes this first-class, while the legacy columns are kept as a single-account fallback for backwards compatibility.
+</details>
+
+<details>
+<summary><b>How do I change the UI language?</b></summary>
+
+Go to **Settings** → the first card is "Taal / Language". Choose Nederlands or English. The preference is saved per user in the database and persists across sessions. API clients can use `POST /api/settings/language` with `{ "language": "en" }`.
+</details>
+
+<details>
+<summary><b>Can I add more languages?</b></summary>
+
+Yes. Add your translations to `lib/i18n.js` — add a new top-level key (e.g. `fr`) with the same keys as `nl` and `en`, then add the code to the `langList` array. No external libraries or build steps needed.
 </details>
 
 ---

@@ -1,10 +1,10 @@
 <% var page = ''; %>
 <!DOCTYPE html>
-<html lang="nl">
+<html lang="<%= typeof lang !== 'undefined' ? lang : 'nl' %>">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title><%= statusCode %> - GitHub Manager</title>
+  <title><%= statusCode %> - <%= t('error.titleSuffix') %></title>
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -12,10 +12,10 @@
     <div class="login-card" style="text-align:center;">
       <div class="login-logo">
         <div class="icon" style="font-size:48px;color:var(--red);"><%= statusCode %></div>
-        <h1>Oeps</h1>
+        <h1><%= t('error.heading') %></h1>
         <p class="login-sub"><%= message %></p>
       </div>
-      <a href="/repos" class="btn btn-primary btn-block">Terug naar dashboard</a>
+      <a href="/repos" class="btn btn-primary btn-block"><%= t('error.backToDashboard') %></a>
     </div>
   </div>
 </body>
