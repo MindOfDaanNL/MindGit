@@ -1,0 +1,86 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Planned
+- Token rotation script with re-encryption
+- `trust proxy` support for rate limiting behind Nginx
+- Redis/MariaDB session store option for multi-process PM2
+- Per-account GitHub API rate-limit display
+- Token validation at add-time via `GET /user`
+
+---
+
+## [1.1.0] — 2025-07-12
+
+### Added
+- **Multi-account GitHub support** — link multiple GitHub accounts per dashboard user
+  - New `github_accounts` table (id, user_id, label, github_user, github_token_encrypted, is_default)
+  - `repos.account_id` FK to `github_accounts`
+  - Account CRUD in the Settings page (add / edit / delete / set-default)
+  - Account dropdown on Create Repo + Add Repo pages
+  - Live remote URL preview on Create Repo (`github.com/<account>/<reponame>`)
+  - Auto-detect account from remote URL on Add Repo
+  - Per-repo account edit form in the repo-view
+  - `@username` badge on every dashboard card
+- **Migration script** `scripts/migrate-accounts.js` for upgrading from the legacy single-token model
+- **API endpoints** for accounts:
+  - `GET /api/accounts`
+  - `POST /api/accounts`
+  - `PUT /api/accounts/:id`
+  - `DELETE /api/accounts/:id`
+  - `POST /api/accounts/:id/default`
+- New documentation folder `Docs/` with INSTALL, CONFIGURATION, MULTI_ACCOUNT, API, SECURITY, CLI, ARCHITECTURE, TROUBLESHOOTING, CONTRIBUTING and this CHANGELOG
+- Hardened `.gitignore` — covers PM2, session files, database dumps, MindGitRepos folder
+
+### Changed
+- All sync flows (server, web routes, API routes) now use `getRepoToken(pool, repo)` instead of a single per-user token — each repo uses its bound account's token
+- The global watch interval in `server.js` iterates per-repo to fetch the correct token
+- `lib/settings.js` extended with `listAccountsMeta`, `listAccountsFull`, `getAccount`, `getDefaultAccount`, `addAccount`, `updateAccount`, `deleteAccount`, `setDefaultAccount`, `getRepoToken`, `detectAccountForRemote`
+- `create-repo.ejs` and `add-repo.ejs` show an account dropdown fed from the route
+- `settings.ejs` rewritten to show accounts list + add form + inline edit form
+- `dashboard.ejs` shows `@username` badge per repo
+- `repo-view.ejs` shows current account + inline edit form
+- `public/style.css` extended with `.accounts-list`, `.account-row`, select styling
+- README rewritten in English with badges, TOC, screenshot placeholders, feature matrix, security notes, FAQ
+
+### Fixed
+- Migration script fixed to use the `INSERT`'s `insertId` directly instead of `LAST_INSERT_ID()` — the latter broke under the MariaDB connection pool (FK violation `ER_NO_REFERENCED_ROW_2` with `account_id=0`)
+- Hardcoded `/home/Daan` paths removed from EJS templates — `currentPath` now comes from `BROWSE_ROOTS[0]` via the route handler
+- `lib/paths.js` default changed from `/home/Daan` to `/home` (generic)
+- `routes/repos.js` `/browse` fallback changed from `/home/Daan` to `/home`
+
+### Security
+- Token is never returned by `GET /api/accounts` — only metadata (id, label, github_user, is_default)
+- `GET /api/settings/token` remains the only plaintext-token endpoint (for trusted desktop clients); account tokens are never exposed
+- All new account routes go through the same CSRF enforcement as existing routes
+
+---
+
+## [1.0.0] — initial release
+
+### Added
+- Express 5 + Socket.IO + MariaDB web dashboard
+- Sessie-based login with bcrypt password hashing and dummy-hash timing-safe comparison
+- CSRF protection on every non-GET request (double-submit cookie pattern)
+- Path-traversal protection via `BROWSE_ROOTS` whitelist
+- Rate limiting: global (500/15min), auth (10/15min), sync (30/1min)
+- AES-256-GCM token encryption at rest (`lib/crypto.js`) with `TOKEN_ENCRYPTION_KEY` from `.env`
+- Git operations via `spawnSync` with `shell:false` — token injected per-command via `http.extraHeader=Authorization: Basic <base64>`, never stored in the remote URL
+- Dashboard with search, stats cards, status rings, groups, badges
+- Create Repo flow (GitHub API + local folder + initial commit + `push -u`)
+- Add Existing Repo flow with visual folder browser
+- Per-repo view with git status, changed files, commit log, sync logs
+- Manual sync (single + bulk) and auto-sync (per-repo + global watch, 15s interval)
+- Branch listing + switching
+- Conflict detection + `ours` / `theirs` / `abort` resolution
+- JSON API under `/api/*` with bearer-token auth for custom clients
+- Standalone CLI `github.js` with watch mode
+- PM2 configuration + systemd example
+- `.env.example` with all variables
+- `scripts/generate-key.js`, `scripts/migrate-user-tokens.js`

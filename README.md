@@ -31,6 +31,21 @@
   <a href="#-license">📄 License</a>
 </p>
 
+<p>
+  <strong>📚 Full documentation:</strong>
+  <a href="./Docs/README.md">Docs/</a> —
+  <a href="./Docs/INSTALL.md">Install</a> ·
+  <a href="./Docs/CONFIGURATION.md">Config</a> ·
+  <a href="./Docs/MULTI_ACCOUNT.md">Multi-Account</a> ·
+  <a href="./Docs/API.md">API</a> ·
+  <a href="./Docs/SECURITY.md">Security</a> ·
+  <a href="./Docs/CLI.md">CLI</a> ·
+  <a href="./Docs/ARCHITECTURE.md">Architecture</a> ·
+  <a href="./Docs/TROUBLESHOOTING.md">Troubleshooting</a> ·
+  <a href="./Docs/CONTRIBUTING.md">Contributing</a> ·
+  <a href="./Docs/CHANGELOG.md">Changelog</a>
+</p>
+
 </div>
 
 ---
