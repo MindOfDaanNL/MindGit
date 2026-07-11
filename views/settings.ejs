@@ -1,0 +1,123 @@
+<% var page = 'settings'; %>
+<%- include('partials/header', { title: 'Instellingen', page: 'settings' }) %>
+
+<div class="page-header">
+  <div>
+    <h1>Instellingen</h1>
+    <p class="page-description">Beheer je gekoppelde GitHub accounts. Elke repo valt onder &eacute;&eacute;n account.</p>
+  </div>
+</div>
+
+<div class="form-container" style="max-width: 820px;">
+  <div class="form-card">
+    <h2>GitHub Accounts</h2>
+    <p class="subtitle">Voeg meerdere Personal Access Tokens toe, &eacute;&eacute;n per GitHub account. Bij het aanmaken of toevoegen van een repo kies je onder welk account deze valt.</p>
+
+    <% if (accounts.length === 0) { %>
+      <div class="empty-state" style="padding:24px;">
+        <div class="empty-icon">&#128274;</div>
+        <h3>Geen accounts gekoppeld</h3>
+        <p>Voeg hieronder je eerste GitHub account toe.</p>
+      </div>
+    <% } else { %>
+      <div class="accounts-list">
+        <% accounts.forEach(function(acc) { %>
+          <div class="account-row">
+            <div class="account-info">
+              <div class="account-label">
+                <%= acc.label %>
+                <% if (acc.is_default) { %><span class="badge badge-green">DEFAULT</span><% } %>
+              </div>
+              <div class="account-user">
+                <span style="color:var(--cyan)">@<%= acc.github_user %></span>
+                <span class="account-token-hint">token: &#8226;&#8226;&#8226;&#8226;&#8226;&#8226;</span>
+              </div>
+            </div>
+            <div class="account-actions">
+              <form method="POST" action="/repos/accounts/<%= acc.id %>/default" style="display:inline">
+                <%- (typeof csrfInput !== 'undefined' ? csrfInput : '') %>
+                <button type="submit" class="btn btn-secondary btn-sm" <%= acc.is_default ? 'disabled' : '' %>>Als default</button>
+              </form>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="toggleEditForm(<%= acc.id %>)">Bewerken</button>
+              <form method="POST" action="/repos/accounts/<%= acc.id %>/delete" style="display:inline" onsubmit="return confirm('Account verwijderen? Repos die hieraan gekoppeld zijn vallen terug op de legacy fallback.')">
+                <%- (typeof csrfInput !== 'undefined' ? csrfInput : '') %>
+                <button type="submit" class="btn btn-danger btn-sm">&#10005;</button>
+              </form>
+            </div>
+          </div>
+          <div class="account-edit-form" id="edit-<%= acc.id %>" style="display:none;">
+            <form method="POST" action="/repos/accounts/<%= acc.id %>/edit">
+              <%- (typeof csrfInput !== 'undefined' ? csrfInput : '') %>
+              <div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+                <div class="form-group">
+                  <label>Label</label>
+                  <input type="text" name="label" value="<%= acc.label %>" required>
+                </div>
+                <div class="form-group">
+                  <label>GitHub gebruikersnaam</label>
+                  <input type="text" name="githubUser" value="<%= acc.github_user %>" required>
+                </div>
+              </div>
+              <div class="form-group">
+                <label>Nieuwe token (optioneel)</label>
+                <input type="password" name="token" placeholder="Alleen invullen bij nieuw token">
+                <span class="help-text">Leeg laten om huidige token te behouden.</span>
+              </div>
+              <div class="form-group">
+                <label class="checkbox-group">
+                  <input type="checkbox" name="isDefault" <%= acc.is_default ? 'checked' : '' %>>
+                  <span>Als default account</span>
+                </label>
+              </div>
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Opslaan</button>
+                <button type="button" class="btn btn-secondary" onclick="toggleEditForm(<%= acc.id %>)">Annuleren</button>
+              </div>
+            </form>
+          </div>
+        <% }); %>
+      </div>
+    <% } %>
+
+    <hr style="border:0;border-top:1px solid var(--border);margin:24px 0;">
+
+    <h3 style="margin-bottom:12px;">Account toevoegen</h3>
+    <form method="POST" action="/repos/accounts/add">
+      <%- (typeof csrfInput !== 'undefined' ? csrfInput : '') %>
+      <div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+        <div class="form-group">
+          <label for="addLabel">Label</label>
+          <input type="text" id="addLabel" name="label" required placeholder="bv. Persoonlijk, Werk, MindFramework">
+          <span class="help-text">Naam om dit account te herkennen.</span>
+        </div>
+        <div class="form-group">
+          <label for="addGithubUser">GitHub gebruikersnaam</label>
+          <input type="text" id="addGithubUser" name="githubUser" required placeholder="bv. Daan90 of MindDevelopment">
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="addToken">Personal Access Token</label>
+        <input type="password" id="addToken" name="token" required placeholder="ghp_...">
+        <span class="help-text">Vereist de 'repo' scope. Wordt versleuteld (AES-256-GCM) opgeslagen.</span>
+      </div>
+      <div class="form-group">
+        <label class="checkbox-group">
+          <input type="checkbox" name="isDefault" <%= accounts.length === 0 ? 'checked' : '' %>>
+          <span>Als default account instellen</span>
+        </label>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-success">Account Toevoegen</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+function toggleEditForm(id) {
+  var el = document.getElementById('edit-' + id);
+  if (el) el.style.display = el.style.display === 'none' ? 'block' : 'none';
+}
+</script>
+
+<%- include('partials/footer') %>

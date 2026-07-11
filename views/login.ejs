@@ -1,0 +1,41 @@
+<% var page = ''; %>
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login - MindGit</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📦</text></svg>">
+</head>
+<body>
+  <div class="login-page">
+    <div class="login-card">
+      <div class="login-logo">
+        <div class="icon">MG</div>
+        <h1>MindGit</h1>
+        <p class="login-sub">Log in om je repositories te beheren</p>
+      </div>
+
+      <% if (locals.messages && messages.error) { %>
+        <% messages.error.forEach(function(msg) { %>
+          <div class="alert alert-danger">&#10007; <%= msg %></div>
+        <% }); %>
+      <% } %>
+
+      <form method="POST" action="/login">
+        <%- (typeof csrfInput !== 'undefined' ? csrfInput : '') %>
+        <div class="form-group">
+          <label for="username">Gebruikersnaam</label>
+          <input type="text" id="username" name="username" required autofocus placeholder="Voer je gebruikersnaam in">
+        </div>
+        <div class="form-group">
+          <label for="password">Wachtwoord</label>
+          <input type="password" id="password" name="password" required placeholder="Voer je wachtwoord in">
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" style="margin-top:8px">Inloggen</button>
+      </form>
+    </div>
+  </div>
+</body>
+</html>

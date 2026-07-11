@@ -1,0 +1,220 @@
+<% var page = 'create'; %>
+<%- include('partials/header', { title: 'Nieuwe Repository', page: 'create' }) %>
+
+<div class="page-header">
+  <div>
+    <h1>Nieuwe Repository</h1>
+    <p class="page-description">Maak een repository aan op GitHub en koppel een lokale map.</p>
+  </div>
+</div>
+
+<div class="form-container" style="max-width:680px;">
+  <div class="form-card">
+    <h2>Repository details</h2>
+    <p class="subtitle">Vul de gegevens in om een nieuwe GitHub repository te maken.</p>
+
+    <% if (accounts.length === 0) { %>
+      <div class="alert alert-danger" style="margin-bottom:16px;">
+        Je hebt nog geen GitHub account gekoppeld. Ga naar <a href="/repos/settings">Instellingen</a> om er &eacute;&eacute;n toe te voegen.
+      </div>
+    <% } %>
+
+    <form method="POST" action="/repos/create">
+      <%- (typeof csrfInput !== 'undefined' ? csrfInput : '') %>
+      <div class="form-group">
+        <label for="accountId">GitHub Account *</label>
+        <select id="accountId" name="accountId" required <%= accounts.length === 0 ? 'disabled' : '' %>>
+          <% accounts.forEach(function(acc) { %>
+            <option value="<%= acc.id %>" <%= acc.is_default ? 'selected' : '' %>><%= acc.label %> (@<%= acc.github_user %>)<%= acc.is_default ? ' [default]' : '' %></option>
+          <% }); %>
+        </select>
+        <span class="help-text">Deze repo wordt aangemaakt onder dit GitHub account.</span>
+      </div>
+      <div class="fb-full-preview" id="fbRemotePreview" style="display:none;margin-top:-4px;margin-bottom:12px;padding:8px 12px;background:var(--accent-glow);border-radius:6px;font-size:12px;font-family:'JetBrains Mono',monospace;color:var(--accent);">
+        Remote: <strong id="fbRemotePreviewPath"></strong>
+      </div>
+      <div class="form-group">
+        <label for="repoName">Repository naam *</label>
+        <input type="text" id="repoName" name="repoName" required autofocus placeholder="bv. mf_server">
+      </div>
+      <div class="form-group">
+        <label for="description">Beschrijving</label>
+        <input type="text" id="description" name="description" placeholder="Optionele beschrijving voor deze repository">
+      </div>
+      <div class="form-group">
+        <label for="groupName">Groep / tag</label>
+        <input type="text" id="groupName" name="groupName" placeholder="bv. servers, bots, websites">
+        <span class="help-text">Optioneel: categoriseer de repository.</span>
+      </div>
+      <div class="form-group">
+        <label class="checkbox-group">
+          <input type="checkbox" name="isPrivate">
+          <span>Private repository</span>
+        </label>
+      </div>
+      <div class="form-group">
+        <label for="localPath">Lokaal pad *</label>
+        <input type="text" id="localPath" name="localPath" required placeholder="Klik op een map of typ een pad..." autocomplete="off">
+        <span class="help-text" id="pathHelp">Selecteer de <strong>bovenliggende</strong> map. De repo wordt aangemaakt als submap met de repository naam.</span>
+        <div class="folder-browser" id="folderBrowser">
+          <div class="fb-breadcrumbs" id="fbBreadcrumbs"></div>
+          <div class="fb-list" id="fbList">
+            <div class="fb-loading">Laden...</div>
+          </div>
+          <div class="fb-selected-path" id="fbSelectedPath" style="display:none">
+            <span>&#128193;</span>
+            <span id="fbSelectedText"></span>
+            <button type="button" class="fb-select-btn" onclick="selectFolder()">Selecteren</button>
+          </div>
+        </div>
+        <div class="fb-full-preview" id="fbFullPreview" style="display:none;margin-top:8px;padding:8px 12px;background:var(--accent-glow);border-radius:6px;font-size:12px;font-family:'JetBrains Mono',monospace;color:var(--accent);">
+          Volledig pad: <strong id="fbFullPath"></strong>
+        </div>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-success">Repository Aanmaken</button>
+        <a href="/repos" class="btn btn-secondary">Annuleren</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+var currentPath = '<%= typeof browseRoot !== "undefined" && browseRoot ? browseRoot : "/home" %>';
+var selectedFolder = null;
+var showHidden = false;
+
+function buildBreadcrumbs(fullPath) {
+  if (!fullPath || fullPath === '/') {
+    return '<a href="#" onclick="navigateTo(\'/\')">/</a>';
+  }
+  var parts = fullPath.split('/').filter(Boolean);
+  var html = '<a href="#" onclick="navigateTo(\'/\')">/</a>';
+  var built = '';
+  for (var i = 0; i < parts.length; i++) {
+    built += '/' + parts[i];
+    if (i === parts.length - 1) {
+      html += '<span class="fb-sep">/</span><span class="fb-current">' + parts[i] + '</span>';
+    } else {
+      html += '<span class="fb-sep">/</span><a href="#" onclick="navigateTo(\'' + built.replace(/'/g, "\\'") + '\')">' + parts[i] + '</a>';
+    }
+  }
+  return html;
+}
+
+async function navigateTo(dirPath) {
+  currentPath = dirPath;
+  document.getElementById('fbBreadcrumbs').innerHTML = buildBreadcrumbs(dirPath);
+  document.getElementById('fbList').innerHTML = '<div class="fb-loading">Laden...</div>';
+  document.getElementById('fbSelectedPath').style.display = 'none';
+  selectedFolder = null;
+
+  try {
+    var res = await fetch('/repos/browse?path=' + encodeURIComponent(dirPath));
+    var data = await res.json();
+    renderEntries(data);
+  } catch (e) {
+    document.getElementById('fbList').innerHTML = '<div class="fb-loading">Fout bij laden.</div>';
+  }
+}
+
+function renderEntries(data) {
+  var list = document.getElementById('fbList');
+  if (data.error) {
+    list.innerHTML = '<div class="fb-loading">' + data.error + '</div>';
+    return;
+  }
+  if (data.entries.length === 0) {
+    list.innerHTML = '<div class="fb-loading">Lege map</div>';
+    return;
+  }
+
+  var html = '';
+  if (data.parent !== null && data.parent !== data.path) {
+    html += '<div class="fb-entry" onclick="navigateTo(\'' + data.parent.replace(/'/g, "\\'") + '\')">';
+    html += '<span class="fb-icon">&#8617;</span>';
+    html += '<span class="fb-name" style="color:var(--text-muted)">.. (terug)</span>';
+    html += '</div>';
+  }
+
+  for (var i = 0; i < data.entries.length; i++) {
+    var e = data.entries[i];
+    if (e.type === 'dir') {
+      html += '<div class="fb-entry' + (selectedFolder === e.path ? ' selected' : '') + '" onclick="openFolder(\'' + e.path.replace(/'/g, "\\'") + '\')" ondblclick="navigateTo(\'' + e.path.replace(/'/g, "\\'") + '\')" data-path="' + e.path.replace(/'/g, "\\'") + '">';
+      html += '<span class="fb-icon">&#128193;</span>';
+      html += '<span class="fb-name">' + escapeHtml(e.name) + '/</span>';
+      if (e.hasGit) html += '<span class="fb-tag git-tag">GIT</span>';
+      html += '</div>';
+    } else {
+      html += '<div class="fb-entry" style="opacity:0.5">';
+      html += '<span class="fb-icon">&#128196;</span>';
+      html += '<span class="fb-name">' + escapeHtml(e.name) + '</span>';
+      html += '</div>';
+    }
+  }
+  list.innerHTML = html;
+}
+
+function openFolder(folderPath) {
+  selectedFolder = folderPath;
+  document.getElementById('fbSelectedPath').style.display = 'flex';
+  document.getElementById('fbSelectedText').textContent = folderPath;
+  document.getElementById('localPath').value = folderPath;
+  updateFullPath();
+
+  var entries = document.querySelectorAll('.fb-entry');
+  for (var i = 0; i < entries.length; i++) {
+    entries[i].classList.toggle('selected', entries[i].dataset.path === folderPath);
+  }
+}
+
+function selectFolder() {
+  if (selectedFolder) {
+    document.getElementById('localPath').value = selectedFolder;
+    updateFullPath();
+  }
+}
+
+function updateFullPath() {
+  var p = document.getElementById('localPath').value;
+  var n = document.getElementById('repoName').value.trim();
+  var preview = document.getElementById('fbFullPreview');
+  var full = document.getElementById('fbFullPath');
+
+  var accountSelect = document.getElementById('accountId');
+  var selected = accountSelect && accountSelect.selectedIndex >= 0
+    ? accountSelect.options[accountSelect.selectedIndex].text
+    : '';
+  var ownerMatch = selected.match(/@([\w.-]+)/);
+  var owner = ownerMatch ? ownerMatch[1] : '?';
+
+  var remotePreview = document.getElementById('fbRemotePreview');
+  var remoteFull = document.getElementById('fbRemotePreviewPath');
+  if (remotePreview && remoteFull) {
+    if (n) {
+      remotePreview.style.display = 'block';
+      remoteFull.textContent = 'github.com/' + owner + '/' + n;
+    } else {
+      remotePreview.style.display = 'none';
+    }
+  }
+
+  if (p && n) {
+    preview.style.display = 'block';
+    full.textContent = p.replace(/\/+$/, '') + '/' + n;
+  } else {
+    preview.style.display = 'none';
+  }
+}
+
+document.getElementById('repoName').addEventListener('input', updateFullPath);
+document.getElementById('localPath').addEventListener('input', updateFullPath);
+document.getElementById('accountId').addEventListener('change', updateFullPath);
+
+function escapeHtml(text) {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+navigateTo(currentPath);
+</script>
+<%- include('partials/footer') %>

@@ -1,0 +1,26 @@
+{
+  "name": "MindGit",
+  "version": "1.0.0",
+  "description": "Web dashboard voor het beheren van lokale Git repositories en GitHub synchronisatie (MindFramework).",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "MindDevelopment",
+  "license": "MIT",
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "connect-flash": "^0.1.1",
+    "cors": "^2.8.6",
+    "csrf": "^3.1.0",
+    "dotenv": "^17.4.2",
+    "ejs": "^3.1.10",
+    "express": "^5.2.1",
+    "express-rate-limit": "^8.5.2",
+    "express-session": "^1.19.0",
+    "mariadb": "^3.5.3",
+    "socket.io": "^4.8.3"
+  }
+}

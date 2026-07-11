@@ -1,0 +1,82 @@
+# ============================================================================
+# MindGit - .gitignore
+# ============================================================================
+# Houd GEEN secrets of persoonlijke data in git. Alles hieronder wordt
+# genegeerd door git. Bestaande .env is al gevuld op de server; kopieer deze
+# nooit naar de repo.
+# ============================================================================
+
+# --- Secrets & lokale configuratie ----------------------------------------
+.env
+.env.local
+.env.*.local
+.env.production
+.env.staging
+
+# CLI config (bevat GitHub tokens)
+github-repos.json
+
+# Sessie / cookie bestanden (voor het geval die ooit weggeschreven worden)
+*.session
+*.cookie
+
+# --- Dependencies ---------------------------------------------------------
+node_modules/
+package-lock.json.bak
+
+# --- Build artefacten -----------------------------------------------------
+dist/
+build/
+.cache/
+coverage/
+.nyc_output/
+
+# --- Logs -----------------------------------------------------------------
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+logs/
+pids/
+
+# --- PM2 ------------------------------------------------------------------
+*.pid
+*.seed
+*.pid.lock
+.pm2/
+dump.pm2
+pm2.lock
+
+# --- Runtime / tijdelijke bestanden ---------------------------------------
+*.tmp
+*.bak
+*.swp
+*.swo
+*~
+tmp/
+
+# --- Editor / IDE ---------------------------------------------------------
+.DS_Store
+.vscode/
+.idea/
+*.sublime-project
+*.sublime-workspace
+.history/
+
+# --- OS -------------------------------------------------------------------
+Thumbs.db
+desktop.ini
+ehthumbs.db
+
+# --- Database exports -----------------------------------------------------
+*.sql.bak
+*.dump
+*.sqlite
+*.db-journal
+
+# --- Lokale repos map (gebruikt door sommige flows) ----------------------
+MindGitRepos/
+
+# --- Test / locale_coverage output ----------------------------------------
+test-results/
+.playwright/

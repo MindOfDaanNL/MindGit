@@ -1,0 +1,134 @@
+<% var page = 'dashboard'; %>
+<%- include('partials/header', { title: 'Dashboard', page: 'dashboard' }) %>
+
+<div class="page-header">
+  <div>
+    <h1>Dashboard</h1>
+    <p class="page-description">Beheer al je Git repositories vanuit een centraal overzicht.</p>
+  </div>
+  <div class="header-actions">
+    <a href="/repos/create" class="btn btn-success">+ Nieuwe Repo</a>
+    <form method="POST" action="/repos/sync-all" style="display:inline">
+      <%- (typeof csrfInput !== 'undefined' ? csrfInput : '') %>
+      <button type="submit" class="btn btn-primary">Sync Alle Repos</button>
+    </form>
+    <a href="/repos/watch" class="btn btn-primary" style="background:linear-gradient(135deg,#7c6cff,#e040fb);">Auto-Sync Watch</a>
+  </div>
+</div>
+
+<% if (repos.length > 0) { %>
+<% var clean = repos.filter(function(r){return r.status==='clean'}).length; %>
+<% var pending = repos.filter(function(r){return r.status!=='clean' && r.status!=='no-git'}).length; %>
+<% var offline = repos.filter(function(r){return r.status==='no-git'}).length; %>
+<div class="stats-grid">
+  <div class="stat-card">
+    <div class="stat-label">Totaal Repos</div>
+    <div class="stat-value" style="color: var(--accent);"><%= repos.length %></div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Up-to-date</div>
+    <div class="stat-value" style="color: var(--green);"><%= clean %></div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Actie Nodig</div>
+    <div class="stat-value" style="color: var(--orange);"><%= pending %></div>
+  </div>
+  <% if (offline > 0) { %>
+  <div class="stat-card">
+    <div class="stat-label">Niet gekoppeld</div>
+    <div class="stat-value" style="color: var(--red);"><%= offline %></div>
+  </div>
+  <% } %>
+</div>
+<% } %>
+
+<div class="form-group" style="max-width: 400px; margin-bottom: 20px;">
+  <input type="text" id="repoSearch" placeholder="Zoek op naam, groep of status..." autocomplete="off">
+</div>
+
+<div class="repo-grid" id="repoGrid">
+  <% if (repos.length === 0) { %>
+    <div class="empty-state">
+      <div class="empty-icon">&#128194;</div>
+      <h3>Geen repositories gevonden</h3>
+      <p>Voeg je eerste repository toe om te beginnen met synchroniseren.</p>
+      <a href="/repos/create" class="btn btn-success">Maak je eerste repo aan</a>
+    </div>
+  <% } %>
+
+  <% repos.forEach(function(repo) {
+       var ringText = '?';
+       if (repo.status === 'clean') ringText = '&#10003;';
+       else if (repo.status === 'changes') ringText = repo.changes || '!';
+       else if (repo.status === 'both') ringText = (repo.changes || '!') + '&#8595;';
+       else if (repo.status === 'behind') ringText = '&#8595;';
+       else if (repo.status === 'no-git') ringText = '!';
+  %>
+    <div class="repo-card status-<%= repo.color %>" data-search="<%= (repo.name + ' ' + (repo.group_name || '') + ' ' + (repo.remote || '') + ' ' + repo.color + ' ' + repo.status).toLowerCase() %>">
+      <div class="repo-status-ring <%= repo.color %>">
+        <%- ringText %>
+      </div>
+      <div class="repo-info">
+        <h3><a href="/repos/view/<%= repo.id %>"><%= repo.name %></a></h3>
+        <div class="repo-meta-line" title="<%= repo.path %>">
+          <span><%= repo.path %></span>
+        </div>
+        <% if (repo.remote) { %>
+          <div class="repo-meta-line">
+            <span style="color:var(--cyan)">github.com/<%= repo.remote %></span>
+          </div>
+        <% } %>
+        <div class="badges">
+          <% if (repo.account) { %><span class="badge badge-neutral" title="<%= repo.account.label %>">@<%= repo.account.github_user %></span><% } %>
+          <% if (repo.branch) { %><span class="badge badge-neutral"><%= repo.branch %></span><% } %>
+          <% if (repo.changes > 0) { %><span class="badge badge-yellow"><%= repo.changes %> gewijzigd</span><% } %>
+          <% if (repo.behindCount > 0) { %><span class="badge badge-cyan"><%= repo.behindCount %> achter</span><% } %>
+          <% if (repo.aheadCount > 0) { %><span class="badge badge-green"><%= repo.aheadCount %> voor</span><% } %>
+        </div>
+      </div>
+      <div class="repo-actions">
+        <button onclick="syncRepo(<%= repo.id %>)" class="btn btn-primary btn-sm">Sync</button>
+        <a href="/repos/view/<%= repo.id %>" class="btn btn-secondary btn-sm">Details</a>
+        <form method="POST" action="/repos/remove/<%= repo.id %>" style="display:inline" onsubmit="return confirm('Verwijder \'<%= repo.name %>\' uit de lijst?')">
+          <%- (typeof csrfInput !== 'undefined' ? csrfInput : '') %>
+          <button type="submit" class="btn btn-danger btn-sm" title="Verwijderen">&#10005;</button>
+        </form>
+      </div>
+    </div>
+  <% }); %>
+</div>
+
+<script>
+function syncRepo(id) {
+  async function run() {
+    try {
+      var res = await fetch('/repos/sync/' + id, { method: 'POST', headers: { 'Content-Type': 'application/json' } });
+      var data = await res.json();
+      if (data.ok) location.reload();
+      else alert('Sync mislukt: ' + (data.reason || 'onbekende fout'));
+    } catch (err) {
+      alert('Fout: ' + err.message);
+    }
+  }
+  run();
+}
+
+(function() {
+  var search = document.getElementById('repoSearch');
+  if (!search) return;
+  search.addEventListener('input', function() {
+    var term = this.value.toLowerCase().trim();
+    var cards = document.querySelectorAll('.repo-card');
+    var any = false;
+    cards.forEach(function(card) {
+      var haystack = (card.dataset.search || '').toLowerCase();
+      var visible = !term || haystack.indexOf(term) !== -1;
+      card.style.display = visible ? '' : 'none';
+      if (visible) any = true;
+    });
+    var empty = document.querySelector('.empty-state');
+    if (empty) empty.style.display = any ? 'none' : '';
+  });
+})();
+</script>
+<%- include('partials/footer') %>
