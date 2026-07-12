@@ -107,7 +107,7 @@ router.get('/', async (req, res) => {
 
 router.get('/create', async (req, res) => {
   const accounts = await listAccountsMeta(pool, req.session.user.id);
-  res.render('create-repo', { accounts });
+  res.render('create-repo', { accounts, browseRoot: BROWSE_ROOTS[0] || '/home' });
 });
 
 router.post('/create', async (req, res) => {
@@ -214,7 +214,7 @@ router.post('/create', async (req, res) => {
 
 router.get('/add', async (req, res) => {
   const accounts = await listAccountsMeta(pool, req.session.user.id);
-  res.render('add-repo', { accounts });
+  res.render('add-repo', { accounts, browseRoot: BROWSE_ROOTS[0] || '/home' });
 });
 
 router.post('/add', async (req, res) => {
