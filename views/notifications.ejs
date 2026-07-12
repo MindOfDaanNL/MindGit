@@ -13,10 +13,6 @@
     <form method="POST" action="/repos/settings/notifications">
       <%- (typeof csrfInput !== 'undefined' ? csrfInput : '') %>
       <div class="form-group">
-        <label for="slackUrl"><%= t('notif.slackUrl') %></label>
-        <input type="url" id="slackUrl" name="slackUrl" value="<%= typeof slackUrl !== 'undefined' ? slackUrl : '' %>" placeholder="<%= t('notif.slackPlaceholder') %>" autocomplete="off">
-      </div>
-      <div class="form-group">
         <label for="discordUrl"><%= t('notif.discordUrl') %></label>
         <input type="url" id="discordUrl" name="discordUrl" value="<%= typeof discordUrl !== 'undefined' ? discordUrl : '' %>" placeholder="<%= t('notif.discordPlaceholder') %>" autocomplete="off">
       </div>

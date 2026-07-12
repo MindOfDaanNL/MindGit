@@ -85,7 +85,7 @@
 - 🛑 **Sync-all confirmation** — confirm before bulk-syncing all repositories
 - 📄 **Diff viewer** — click any changed file to see a coloured diff
 - 📋 **Commit detail view** — click any commit for author, date, files, and stats
-- 🔔 **Notification integrations** — Slack & Discord webhooks for sync failure alerts
+- 🔔 **Discord notifications** — webhook integration for sync failure alerts
 - ⏰ **Flash messages** auto-dismiss after 5 seconds
 - 📱 **Responsive layout** — improved mobile experience for repo cards and navigation
 
@@ -104,7 +104,7 @@
 | **Sync** | Bulk sync-all with confirmation dialog |
 | **Diff** | Click any changed file to view a syntax-coloured diff in a modal |
 | **Commits** | Click any commit for author, date, subject, body, files and stats |
-| **Notifications** | Slack & Discord webhooks for sync failure and conflict alerts |
+| **Notifications** | Discord webhook for sync failure and conflict alerts |
 | **Sync** | Per-repo auto-sync (15s interval, Socket.IO room) |
 | **Sync** | Global auto-sync watch page (15s interval across all repos) |
 | **Branches** | List all branches, switch from repo-view |

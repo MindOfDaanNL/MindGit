@@ -16,6 +16,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.3.2] — 2026-07-12
+
+### Fixed
+- **Discord webhook not sending** — added `User-Agent` header to HTTP requests (Discord requires it). Added 10s timeout to prevent hanging. Added `await` to `sendNotification()` calls so errors propagate correctly.
+- **Removed Slack entirely** — Slack webhook code, UI field, and i18n keys removed. Only Discord remains.
+
+### Changed
+- `lib/notify.js` — completely rewritten: removed `sendSlack()`, added `User-Agent` header, 10s timeout, simpler error flow.
+- `views/notifications.ejs` — Slack field removed, only Discord URL remains.
+- `routes/repos.js` — Slack settings removed; `sendNotification()` calls are now awaited.
+- `lib/i18n.js` — Slack-related translation keys removed from both NL and EN.
+
+---
+
 ## [1.3.1] — 2026-07-12
 
 ### Added
@@ -23,12 +37,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Commit detail view** — click any commit in the history to see author, email, date, subject, body, changed files and stats.
 - **Flash message auto-dismiss** — success/error messages fade out automatically after 5 seconds.
 - **Responsive repo cards** — improved mobile layout for repo grid, badges, and action buttons (better wrapping, full-width buttons on small screens).
-- **Notification integrations** — configure Slack and/or Discord webhooks in a new settings page. Notifications are sent on sync failures and merge conflicts.
-- **Notification settings page** — new `/repos/settings/notifications` page with webhook URL fields and sidebar link.
+- **Notification integrations** — configure a Discord webhook in a new settings page. Notifications are sent on sync failures and merge conflicts.
+- **Notification settings page (Discord)** — new `/repos/settings/notifications` page with Discord webhook URL field and sidebar link.
 
 ### Changed
 - `routes/repos.js` — new endpoints: `GET /repos/diff/:id?file=`, `GET /repos/commit/:id?commit=`, `GET/POST /repos/settings/notifications`.
-- `lib/notify.js` — new module: `sendNotification()` sends Slack + Discord webhook payloads on sync failure.
+- `lib/notify.js` — new module: `sendNotification()` sends Discord webhook payload on sync failure.
 - `views/repo-view.ejs` — changed files and commits are now clickable (open modal with diff/commit details).
 - `views/partials/header.ejs` — shared modal HTML added; flash messages auto-dismiss after 5s.
 - `public/style.css` — `repo-grid` now uses `auto-fill, minmax(380px, 1fr)`; improved responsive breakpoints at 768px, 600px, 480px.

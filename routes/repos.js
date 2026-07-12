@@ -340,7 +340,7 @@ router.post('/sync-all', async (req, res) => {
       const { token } = await getRepoToken(pool, repo);
       const result = await syncRepo(repo, token, { io, log: logSync, commitMessage });
       if (result.ok) { ok++; } else { fail++;
-        sendNotification(pool, repo.name, result.reason || 'unknown', `Sync mislukt: ${result.reason || 'onbekend'}`);
+        await sendNotification(pool, repo.name, result.reason || 'unknown', `Sync mislukt: ${result.reason || 'onbekend'}`);
       }
     }
 
@@ -363,7 +363,7 @@ router.post('/sync/:id', async (req, res) => {
     const result = await syncRepo(repo, token, { io, log: logSync, commitMessage });
     if (!result.ok) {
       const reason = result.reason || 'unknown';
-      sendNotification(pool, repo.name, reason, `Sync mislukt: ${reason}`);
+      await sendNotification(pool, repo.name, reason, `Sync mislukt: ${reason}`);
     }
     res.json(result);
   } catch (err) {
@@ -483,19 +483,17 @@ router.get('/settings/notifications', async (req, res) => {
   const [user] = await pool.query('SELECT github_user, language FROM users WHERE id = ?', [req.session.user.id]);
   const currentLang = isSupportedLang(user && user.language) ? user.language : DEFAULT_LANG;
   const { getGlobalSetting } = require('../lib/settings');
-  const slackUrl = await getGlobalSetting(pool, 'NOTIFY_SLACK_URL') || '';
   const discordUrl = await getGlobalSetting(pool, 'NOTIFY_DISCORD_URL') || '';
   res.render('notifications', {
     accounts, githubUser: user ? user.github_user : '', langList, currentLang,
-    slackUrl, discordUrl,
+    discordUrl,
   });
 });
 
 router.post('/settings/notifications', async (req, res) => {
-  const { slackUrl, discordUrl } = req.body;
+  const { discordUrl } = req.body;
   const { setGlobalSetting } = require('../lib/settings');
   try {
-    await setGlobalSetting(pool, 'NOTIFY_SLACK_URL', slackUrl || '');
     await setGlobalSetting(pool, 'NOTIFY_DISCORD_URL', discordUrl || '');
     req.flash('success', 'Notificatie-instellingen opgeslagen.');
   } catch (err) {
