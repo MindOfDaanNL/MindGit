@@ -1,0 +1,31 @@
+<% var page = 'notifications'; %>
+<%- include('partials/header', { title: t('notif.sectionTitle'), page: 'notifications' }) %>
+
+<div class="page-header">
+  <div>
+    <h1>&#128276; <%= t('notif.sectionTitle') %></h1>
+    <p class="page-description"><%= t('notif.sectionDesc') %></p>
+  </div>
+</div>
+
+<div class="form-container" style="max-width: 680px;">
+  <div class="form-card">
+    <form method="POST" action="/repos/settings/notifications">
+      <%- (typeof csrfInput !== 'undefined' ? csrfInput : '') %>
+      <div class="form-group">
+        <label for="slackUrl"><%= t('notif.slackUrl') %></label>
+        <input type="url" id="slackUrl" name="slackUrl" value="<%= typeof slackUrl !== 'undefined' ? slackUrl : '' %>" placeholder="<%= t('notif.slackPlaceholder') %>" autocomplete="off">
+      </div>
+      <div class="form-group">
+        <label for="discordUrl"><%= t('notif.discordUrl') %></label>
+        <input type="url" id="discordUrl" name="discordUrl" value="<%= typeof discordUrl !== 'undefined' ? discordUrl : '' %>" placeholder="<%= t('notif.discordPlaceholder') %>" autocomplete="off">
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary"><%= t('button.save') %></button>
+        <a href="/repos" class="btn btn-secondary"><%= t('button.back') %></a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<%- include('partials/footer') %>

@@ -83,6 +83,11 @@
 - ✏️ **Custom commit messages** — write your own message or leave empty for auto-generated timestamp
 - ⏳ **Loading states** — sync buttons show progress and are disabled during sync
 - 🛑 **Sync-all confirmation** — confirm before bulk-syncing all repositories
+- 📄 **Diff viewer** — click any changed file to see a coloured diff
+- 📋 **Commit detail view** — click any commit for author, date, files, and stats
+- 🔔 **Notification integrations** — Slack & Discord webhooks for sync failure alerts
+- ⏰ **Flash messages** auto-dismiss after 5 seconds
+- 📱 **Responsive layout** — improved mobile experience for repo cards and navigation
 
 <details>
 <summary><b>📖 Detailed feature list</b></summary>
@@ -97,6 +102,9 @@
 | **Repos** | Remove from dashboard (does NOT delete local files, only the DB row) |
 | **Sync** | Manual single-repo sync with optional custom commit message |
 | **Sync** | Bulk sync-all with confirmation dialog |
+| **Diff** | Click any changed file to view a syntax-coloured diff in a modal |
+| **Commits** | Click any commit for author, date, subject, body, files and stats |
+| **Notifications** | Slack & Discord webhooks for sync failure and conflict alerts |
 | **Sync** | Per-repo auto-sync (15s interval, Socket.IO room) |
 | **Sync** | Global auto-sync watch page (15s interval across all repos) |
 | **Branches** | List all branches, switch from repo-view |
@@ -419,6 +427,7 @@ MindGit/
 │   ├── error.js           # 404 + error handlers
 │   ├── git.js             # Safe git executor (token via http.extraHeader, no shell)
 │   ├── i18n.js            # NL/EN translation dictionary (~200 keys), t(), clientStrings()
+│   ├── notify.js          # Slack & Discord webhook notification dispatcher
 │   ├── paths.js           # BROWSE_ROOTS whitelist helpers
 │   ├── seed.js            # Encrypt legacy tokens + seed .env values + migrate users.language on startup
 │   └── settings.js        # Multi-account CRUD + getRepoToken
@@ -429,12 +438,13 @@ MindGit/
 │   └── api.js            # JSON API (auth, repos, branches, conflicts, settings, accounts)
 │
 ├── views/                # EJS templates (dark theme)
-│   ├── partials/         # header.ejs, footer.ejs
+│   ├── partials/         # header.ejs (modal + flash auto-dismiss), footer.ejs
 │   ├── dashboard.ejs
 │   ├── create-repo.ejs
 │   ├── add-repo.ejs
-│   ├── repo-view.ejs
+│   ├── repo-view.ejs     # clickable files (diff) + commits (detail)
 │   ├── settings.ejs
+│   ├── notifications.ejs # Slack & Discord webhook config
 │   ├── watch.ejs
 │   ├── login.ejs
 │   └── error.ejs

@@ -345,6 +345,52 @@ Switch to a different branch.
 - `400` `MISSING_FIELDS` — branch missing
 - `400` `SWITCH_FAILED` — branch doesn't exist or uncommitted changes block the switch
 
+### GET `/api/repos/:id/diff`
+
+View the diff for a specific file in a repo.
+
+**Query parameters:**
+| Parameter | Required | Description |
+| --- | --- | --- |
+| `file` | ✅ | Path to the file relative to the repo root |
+
+**Response:**
+```json
+{
+  "success": true,
+  "data": {
+    "file": "src/index.js",
+    "diff": "diff --git a/src/index.js b/src/index.js\nindex abc..def 100644\n--- a/src/index.js\n+++ b/src/index.js\n@@ -1,3 +1,4 @@\n+console.log('hello');\n..."
+  }
+}
+```
+
+### GET `/api/repos/:id/commit`
+
+View details for a specific commit.
+
+**Query parameters:**
+| Parameter | Required | Description |
+| --- | --- | --- |
+| `commit` | ✅ | Full or abbreviated commit hash |
+
+**Response:**
+```json
+{
+  "success": true,
+  "data": {
+    "hash": "abc123def456...",
+    "author": "John Doe",
+    "email": "john@example.com",
+    "date": "Mon Jul 12 14:30:00 2026 +0200",
+    "subject": "feat: add new feature",
+    "body": "Detailed description...",
+    "files": ["M\tsrc/index.js", "A\tsrc/new-file.js"],
+    "shortStat": "2 files changed, 15 insertions(+), 3 deletions(-)"
+  }
+}
+```
+
 ### POST `/api/repos/:id/resolve-conflict`
 
 Resolve a merge conflict left behind by an aborted sync.

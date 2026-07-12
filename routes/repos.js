@@ -32,6 +32,7 @@ const {
   detectAccountForRemote,
 } = require('../lib/settings');
 const { langList, isSupportedLang, DEFAULT_LANG } = require('../lib/i18n');
+const { sendNotification } = require('../lib/notify');
 
 const router = express.Router();
 
@@ -338,7 +339,9 @@ router.post('/sync-all', async (req, res) => {
     for (const repo of repos) {
       const { token } = await getRepoToken(pool, repo);
       const result = await syncRepo(repo, token, { io, log: logSync, commitMessage });
-      result.ok ? ok++ : fail++;
+      if (result.ok) { ok++; } else { fail++;
+        sendNotification(pool, repo.name, result.reason || 'unknown', `Sync mislukt: ${result.reason || 'onbekend'}`);
+      }
     }
 
     req.flash('success', `Sync klaar: ${ok} geslaagd, ${fail} mislukt.`);
@@ -358,6 +361,10 @@ router.post('/sync/:id', async (req, res) => {
     const io = req.app.get('io');
     const { commitMessage } = req.body;
     const result = await syncRepo(repo, token, { io, log: logSync, commitMessage });
+    if (!result.ok) {
+      const reason = result.reason || 'unknown';
+      sendNotification(pool, repo.name, reason, `Sync mislukt: ${reason}`);
+    }
     res.json(result);
   } catch (err) {
     res.status(500).json({ error: 'Sync mislukt.' });
@@ -417,6 +424,84 @@ router.get('/view/:id', async (req, res) => {
     req.flash('error', 'Kon repository niet openen.');
     res.redirect('/repos');
   }
+});
+
+// --- Diff viewer & commit detail ----------------------------------------
+
+router.get('/diff/:id', async (req, res) => {
+  try {
+    const [repo] = await pool.query('SELECT * FROM repos WHERE id = ? AND user_id = ?', [req.params.id, req.session.user.id]);
+    if (!repo) return res.status(404).json({ error: 'Repo niet gevonden' });
+
+    const file = req.query.file;
+    if (!file) return res.status(400).json({ error: 'Geen bestand opgegeven' });
+
+    const { token } = await getRepoToken(pool, repo);
+    const diff = git(['diff', 'HEAD', '--', file], repo.path, 15000, { token })
+      || git(['diff', '--staged', '--', file], repo.path, 15000, { token })
+      || '';
+    res.json({ file, diff });
+  } catch (err) {
+    res.status(500).json({ error: 'Diff niet beschikbaar.' });
+  }
+});
+
+router.get('/commit/:id', async (req, res) => {
+  try {
+    const [repo] = await pool.query('SELECT * FROM repos WHERE id = ? AND user_id = ?', [req.params.id, req.session.user.id]);
+    if (!repo) return res.status(404).json({ error: 'Repo niet gevonden' });
+
+    const commit = req.query.commit;
+    if (!commit) return res.status(400).json({ error: 'Geen commit hash opgegeven' });
+
+    const log = git(`log -1 --format="%H%n%an%n%ae%n%ad%n%s%n%b" ${commit}`, repo.path);
+    if (!log) return res.status(404).json({ error: 'Commit niet gevonden' });
+
+    const lines = log.split('\n');
+    const stat = git(`diff-tree --no-commit-id --name-status -r ${commit}`, repo.path) || '';
+    const shortStat = git(`diff-tree --no-commit-id --shortstat -r ${commit}`, repo.path) || '';
+
+    res.json({
+      hash: lines[0] || '',
+      author: lines[1] || '',
+      email: lines[2] || '',
+      date: lines[3] || '',
+      subject: lines[4] || '',
+      body: lines.slice(5).join('\n').trim(),
+      files: stat.split('\n').filter(Boolean),
+      shortStat: shortStat.trim(),
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'Commit details niet beschikbaar.' });
+  }
+});
+
+// --- Notificatie webhook endpoints ----------------------------------------
+
+router.get('/settings/notifications', async (req, res) => {
+  const accounts = await listAccountsMeta(pool, req.session.user.id);
+  const [user] = await pool.query('SELECT github_user, language FROM users WHERE id = ?', [req.session.user.id]);
+  const currentLang = isSupportedLang(user && user.language) ? user.language : DEFAULT_LANG;
+  const { getGlobalSetting } = require('../lib/settings');
+  const slackUrl = await getGlobalSetting(pool, 'NOTIFY_SLACK_URL') || '';
+  const discordUrl = await getGlobalSetting(pool, 'NOTIFY_DISCORD_URL') || '';
+  res.render('notifications', {
+    accounts, githubUser: user ? user.github_user : '', langList, currentLang,
+    slackUrl, discordUrl,
+  });
+});
+
+router.post('/settings/notifications', async (req, res) => {
+  const { slackUrl, discordUrl } = req.body;
+  const { setGlobalSetting } = require('../lib/settings');
+  try {
+    await setGlobalSetting(pool, 'NOTIFY_SLACK_URL', slackUrl || '');
+    await setGlobalSetting(pool, 'NOTIFY_DISCORD_URL', discordUrl || '');
+    req.flash('success', 'Notificatie-instellingen opgeslagen.');
+  } catch (err) {
+    req.flash('error', 'Opslaan mislukt.');
+  }
+  res.redirect('/repos/settings/notifications');
 });
 
 router.get('/watch', async (req, res) => {
