@@ -80,6 +80,9 @@
 - 📈 **Stats cards** — total, up-to-date, action-needed, not-linked
 - 🧩 **Group / tag** system for organising repos
 - 📜 **Real-time sync console** with coloured git output
+- ✏️ **Custom commit messages** — write your own message or leave empty for auto-generated timestamp
+- ⏳ **Loading states** — sync buttons show progress and are disabled during sync
+- 🛑 **Sync-all confirmation** — confirm before bulk-syncing all repositories
 
 <details>
 <summary><b>📖 Detailed feature list</b></summary>
@@ -92,8 +95,8 @@
 | **Repos** | Add existing local folder (init if needed, attach remote, auto-bind account) |
 | **Repos** | Edit account + group after the fact via the repo-view form |
 | **Repos** | Remove from dashboard (does NOT delete local files, only the DB row) |
-| **Sync** | Manual single-repo sync |
-| **Sync** | Bulk sync-all |
+| **Sync** | Manual single-repo sync with optional custom commit message |
+| **Sync** | Bulk sync-all with confirmation dialog |
 | **Sync** | Per-repo auto-sync (15s interval, Socket.IO room) |
 | **Sync** | Global auto-sync watch page (15s interval across all repos) |
 | **Branches** | List all branches, switch from repo-view |

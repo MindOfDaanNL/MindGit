@@ -80,3 +80,6 @@ MindGitRepos/
 # --- Test / locale_coverage output ----------------------------------------
 test-results/
 .playwright/
+
+# --- Mappen voor development ----------------------------------------------
+Dev/

@@ -8,9 +8,10 @@
   </div>
   <div class="header-actions">
     <a href="/repos/create" class="btn btn-success"><%= t('action.newRepo') %></a>
-    <form method="POST" action="/repos/sync-all" style="display:inline">
+    <form method="POST" action="/repos/sync-all" style="display:inline" onsubmit="return confirm(I18N.syncAllConfirm)">
       <%- (typeof csrfInput !== 'undefined' ? csrfInput : '') %>
-      <button type="submit" class="btn btn-primary"><%= t('action.syncAll') %></button>
+      <input type="hidden" name="commitMessage" id="syncAllMessage" value="">
+      <button type="submit" class="btn btn-primary" id="btnSyncAll"><%= t('action.syncAll') %></button>
     </form>
     <a href="/repos/watch" class="btn btn-primary" style="background:linear-gradient(135deg,#7c6cff,#e040fb);"><%= t('action.watch') %></a>
   </div>
@@ -87,7 +88,7 @@
         </div>
       </div>
       <div class="repo-actions">
-        <button onclick="syncRepo(<%= repo.id %>)" class="btn btn-primary btn-sm"><%= t('button.sync') %></button>
+        <button id="syncBtn-<%= repo.id %>" onclick="syncRepo(<%= repo.id %>)" class="btn btn-primary btn-sm"><%= t('button.sync') %></button>
         <a href="/repos/view/<%= repo.id %>" class="btn btn-secondary btn-sm"><%= t('button.details') %></a>
         <form method="POST" action="/repos/remove/<%= repo.id %>" style="display:inline" onsubmit="return confirm(I18N.deleteRepoConfirm.replace('{name}', '<%= repo.name.replace(/'/g, "\\'") %>'))">
           <%- (typeof csrfInput !== 'undefined' ? csrfInput : '') %>
@@ -100,14 +101,25 @@
 
 <script>
 function syncRepo(id) {
+  var btn = document.getElementById('syncBtn-' + id);
+  var cmMsg = prompt("<%= t('repoView.commitMessageShort') %>");
+  if (cmMsg === null) return;
+  btn.disabled = true;
+  var orig = btn.textContent;
+  btn.textContent = '...';
+  btn.classList.add('btn-loading');
   async function run() {
     try {
-      var res = await fetch('/repos/sync/' + id, { method: 'POST', headers: { 'Content-Type': 'application/json' } });
+      var res = await fetch('/repos/sync/' + id, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ commitMessage: cmMsg.trim() || undefined }) });
       var data = await res.json();
       if (data.ok) location.reload();
       else alert(I18N.syncFailed + (data.reason || I18N.unknownError));
     } catch (err) {
       alert(I18N.errorPrefix + err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = orig;
+      btn.classList.remove('btn-loading');
     }
   }
   run();

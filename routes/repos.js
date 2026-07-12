@@ -332,11 +332,12 @@ router.post('/sync-all', async (req, res) => {
   try {
     const repos = await pool.query('SELECT * FROM repos WHERE user_id = ?', [req.session.user.id]);
     const io = req.app.get('io');
+    const { commitMessage } = req.body;
     let ok = 0, fail = 0;
 
     for (const repo of repos) {
       const { token } = await getRepoToken(pool, repo);
-      const result = await syncRepo(repo, token, { io, log: logSync });
+      const result = await syncRepo(repo, token, { io, log: logSync, commitMessage });
       result.ok ? ok++ : fail++;
     }
 
@@ -355,7 +356,8 @@ router.post('/sync/:id', async (req, res) => {
 
     const { token } = await getRepoToken(pool, repo);
     const io = req.app.get('io');
-    const result = await syncRepo(repo, token, { io, log: logSync });
+    const { commitMessage } = req.body;
+    const result = await syncRepo(repo, token, { io, log: logSync, commitMessage });
     res.json(result);
   } catch (err) {
     res.status(500).json({ error: 'Sync mislukt.' });

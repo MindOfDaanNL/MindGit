@@ -384,11 +384,12 @@ router.post('/repos/:id/sync', isApiAuth, async (req, res) => {
 
     const { token } = await getRepoToken(pool, repo);
     const io = req.app.get('io');
+    const { commitMessage } = req.body;
     const result = await syncRepo(repo, token, { io, log: async (id, action, message) => {
       try {
         await pool.query('INSERT INTO sync_logs (repo_id, action, message) VALUES (?, ?, ?)', [id, action, message]);
       } catch {}
-    }});
+    }, commitMessage });
 
     res.json(apiOk(result));
   } catch (err) {

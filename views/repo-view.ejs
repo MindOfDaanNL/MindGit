@@ -12,6 +12,9 @@
     <p class="page-description"><%= t('repoView.subtitle') %></p>
   </div>
   <div class="header-actions">
+    <div class="form-group" style="margin:0;min-width:220px;">
+      <input type="text" id="commitMessage" placeholder="<%= t('repoView.commitMessagePlaceholder') %>" style="font-size:12px;padding:8px 10px;background:var(--bg-input);border:1px solid var(--border);border-radius:8px;color:var(--text);width:100%;">
+    </div>
     <button id="btnSync" onclick="syncThisRepo()" class="btn btn-primary"><%= t('repoView.syncRepo') %></button>
     <button id="btnAutoSync" onclick="toggleAutoSync()" class="btn btn-secondary"><%= t('repoView.autoSync') %></button>
     <a href="/repos" class="btn btn-secondary"><%= t('button.back') %></a>
@@ -279,10 +282,17 @@ async function syncThisRepo() {
   el.innerHTML = '';
   el.appendChild(document.createTextNode(I18N.syncStarting + '\n'));
 
+  var btn = document.getElementById('btnSync');
+  var cmMsg = document.getElementById('commitMessage').value.trim();
+  btn.disabled = true;
+  btn.textContent = "<%= t('repoView.syncingRepo') %>";
+  btn.className = 'btn btn-primary btn-loading';
+
   try {
     var res = await fetch('/repos/sync/' + repoId, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ commitMessage: cmMsg || undefined }),
     });
     var result = await res.json();
 
@@ -311,6 +321,10 @@ async function syncThisRepo() {
 
   } catch (err) {
     addConsoleLine(I18N.errorPrefixRepo + err.message, 'danger');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "<%= t('repoView.syncRepo') %>";
+    btn.className = 'btn btn-primary';
   }
 }
 

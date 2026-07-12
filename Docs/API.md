@@ -270,7 +270,16 @@ Create a new repo on GitHub AND locally. Pushes the initial commit.
 
 ### POST `/api/repos/:id/sync`
 
-Trigger a sync for one repo.
+Trigger a sync for one repo. Optionally provide a custom commit message.
+
+**Request body (optional):**
+```json
+{ "commitMessage": "fix: update config" }
+```
+
+| Field | Required | Description |
+| --- | --- | --- |
+| `commitMessage` | ❌ | Custom commit message. Leave empty/omit for auto-generated timestamp. |
 
 **Response:**
 ```json
@@ -555,8 +564,10 @@ TOKEN=$(curl -s -X POST http://localhost:3050/api/auth/login \
 curl -s -H "Authorization: Bearer $TOKEN" \
   http://localhost:3050/api/accounts
 
-# Trigger a sync
+# Trigger a sync (with optional custom commit message)
 curl -s -X POST -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"commitMessage":"fix: update config"}' \
   http://localhost:3050/api/repos/1/sync
 ```
 
@@ -606,7 +617,7 @@ s.post(f"{API}/auth/login", json={"username": "admin", "password": "your-passwor
 repos = s.get(f"{API}/repos").json()["data"]
 print([r["name"] for r in repos])
 
-s.post(f"{API}/repos/1/sync")
+s.post(f"{API}/repos/1/sync", json={"commitMessage": "fix: update config"})
 ```
 
 ---

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Custom commit messages** — write your own commit message when syncing (repo-view input field or dashboard prompt). Leave empty for auto-generated timestamp.
+- **Loading states** — sync buttons are disabled and show a progress indicator while a sync is running, preventing double-clicks.
+- **Sync-all confirmation** — a confirm dialog now appears before bulk-syncing all repositories.
+
 ### Planned
 - Token rotation script with re-encryption
 - `trust proxy` support for rate limiting behind Nginx
