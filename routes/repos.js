@@ -668,4 +668,240 @@ router.get('/browse', (req, res) => {
   }
 });
 
+// --- Pull Requests ---------------------------------------------------------
+
+router.get('/prs', async (req, res) => {
+  try {
+    const repos = await pool.query('SELECT * FROM repos WHERE user_id = ? ORDER BY group_name, name', [req.session.user.id]);
+    if (repos.length === 0) {
+      return res.render('prs', { pullRequests: [], repos: [], error: null });
+    }
+
+    const allPRs = [];
+    for (const repo of repos) {
+      if (!repo.remote) continue;
+      const { token } = await getRepoToken(pool, repo);
+      if (!token) continue;
+
+      try {
+        const prs = await apiRequest('GET', `/repos/${repo.remote}/pulls?state=open&per_page=10`, token);
+        for (const pr of prs) {
+          allPRs.push({
+            repoId: repo.id,
+            repoName: repo.name,
+            repoRemote: repo.remote,
+            number: pr.number,
+            title: pr.title,
+            body: pr.body || '',
+            state: pr.state,
+            author: pr.user ? pr.user.login : 'unknown',
+            headBranch: pr.head ? pr.head.ref : '',
+            baseBranch: pr.base ? pr.base.ref : '',
+            htmlUrl: pr.html_url || '',
+            createdAt: pr.created_at,
+            labels: (pr.labels || []).map((l) => l.name),
+            mergeable: pr.mergeable,
+            draft: pr.draft || false,
+          });
+        }
+      } catch (e) {
+        // repo overslaan als API call faalt
+      }
+    }
+
+    allPRs.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+    res.render('prs', { pullRequests: allPRs, repos, error: null });
+  } catch (err) {
+    console.error('PRs error:', err);
+    res.render('prs', { pullRequests: [], repos: [], error: 'Kon pull requests niet ophalen.' });
+  }
+});
+
+router.post('/prs/:repoId/merge/:number', async (req, res) => {
+  try {
+    const [repo] = await pool.query('SELECT * FROM repos WHERE id = ? AND user_id = ?', [req.params.repoId, req.session.user.id]);
+    if (!repo || !repo.remote) return res.status(404).json({ error: 'Repo niet gevonden' });
+
+    const { token } = await getRepoToken(pool, repo);
+    if (!token) return res.status(400).json({ error: 'Geen token beschikbaar' });
+
+    const result = await apiRequest('PUT', `/repos/${repo.remote}/pulls/${req.params.number}/merge`, token, {});
+    res.json({ ok: true, message: result.message, sha: result.sha });
+  } catch (err) {
+    res.status(500).json({ error: err.message || 'Merge mislukt' });
+  }
+});
+
+// --- Activity / Timeline ---------------------------------------------------
+
+router.get('/activity', async (req, res) => {
+  try {
+    const repos = await pool.query('SELECT * FROM repos WHERE user_id = ? ORDER BY group_name, name', [req.session.user.id]);
+    const activities = [];
+    const { token: globalToken } = await getUserGitHub(pool, req.session.user.id);
+
+    for (const repo of repos) {
+      if (!repo.path) continue;
+
+      // Git log ophalen (laatste 30 commits per repo)
+      const logOutput = git('log --oneline --format="%H|%an|%ae|%aI|%s" -30', repo.path);
+      if (logOutput) {
+        logOutput.split('\n').filter(Boolean).forEach((line) => {
+          const parts = line.split('|');
+          if (parts.length >= 5) {
+            activities.push({
+              repoId: repo.id,
+              repoName: repo.name,
+              type: 'commit',
+              hash: parts[0].substring(0, 7),
+              author: parts[1],
+              email: parts[2],
+              date: parts[3],
+              message: parts[4],
+              detail: '',
+            });
+          }
+        });
+      }
+
+      // Sync logs
+      const logs = await pool.query(
+        'SELECT action, message, created_at FROM sync_logs WHERE repo_id = ? ORDER BY created_at DESC LIMIT 20',
+        [repo.id]
+      );
+      for (const log of logs) {
+        activities.push({
+          repoId: repo.id,
+          repoName: repo.name,
+          type: log.action === 'push' ? 'push' : log.action === 'pull' ? 'pull' : log.action === 'commit' ? 'commit' : 'sync',
+          hash: '',
+          author: '',
+          email: '',
+          date: log.created_at,
+          message: log.message || '',
+          detail: log.action,
+        });
+      }
+    }
+
+    activities.sort((a, b) => new Date(b.date) - new Date(a.date));
+    const limited = activities.slice(0, 100);
+
+    res.render('activity', { activities: limited, repos });
+  } catch (err) {
+    console.error('Activity error:', err);
+    res.render('activity', { activities: [], repos: [] });
+  }
+});
+
+// --- Statistieken ----------------------------------------------------------
+
+router.get('/stats', async (req, res) => {
+  try {
+    const repos = await pool.query('SELECT * FROM repos WHERE user_id = ? ORDER BY group_name, name', [req.session.user.id]);
+    const accounts = await listAccountsMeta(pool, req.session.user.id);
+
+    // Commit data per repo (laatste 1000 commits voor statistieken)
+    const commitData = [];
+    const repoCommitCounts = [];
+
+    for (const repo of repos) {
+      if (!repo.path) continue;
+      const logOutput = git('log --oneline --format="%H|%an|%ae|%aI|%s" -1000', repo.path);
+      let count = 0;
+      if (logOutput) {
+        const lines = logOutput.split('\n').filter(Boolean);
+        count = lines.length;
+        for (const line of lines) {
+          const parts = line.split('|');
+          if (parts.length >= 5) {
+            commitData.push({
+              repoName: repo.name,
+              author: parts[1],
+              email: parts[2],
+              date: parts[3],
+              message: parts[4],
+            });
+          }
+        }
+      }
+      repoCommitCounts.push({ name: repo.name, count });
+    }
+
+    // Sync counts
+    const syncCounts = {};
+    for (const repo of repos) {
+      const [row] = await pool.query('SELECT COUNT(*) AS c FROM sync_logs WHERE repo_id = ?', [repo.id]);
+      syncCounts[repo.name] = row ? row.c : 0;
+    }
+
+    // Commits per week (laatste 12 weken)
+    const weeks = {};
+    for (const c of commitData) {
+      const d = new Date(c.date);
+      const weekStart = new Date(d);
+      weekStart.setDate(d.getDate() - d.getDay());
+      const key = weekStart.toISOString().substring(0, 10);
+      if (!weeks[key]) weeks[key] = 0;
+      weeks[key]++;
+    }
+    const weekLabels = Object.keys(weeks).sort().slice(-12);
+    const weekValues = weekLabels.map((w) => weeks[w] || 0);
+
+    // Commits per account
+    const accountCommits = {};
+    for (const c of commitData) {
+      const email = c.email || 'unknown';
+      if (!accountCommits[email]) accountCommits[email] = 0;
+      accountCommits[email]++;
+    }
+    const accountLabels = Object.keys(accountCommits);
+    const accountValues = accountLabels.map((a) => accountCommits[a]);
+
+    // Meest actieve repo
+    repoCommitCounts.sort((a, b) => b.count - a.count);
+    const mostActiveRepo = repoCommitCounts.length > 0 ? repoCommitCounts[0].name : '-';
+
+    const totalCommits = commitData.length;
+    const totalSyncs = Object.values(syncCounts).reduce((a, b) => a + b, 0);
+
+    res.render('stats', {
+      repos,
+      accounts,
+      weekLabels: JSON.stringify(weekLabels),
+      weekValues: JSON.stringify(weekValues),
+      accountLabels: JSON.stringify(accountLabels),
+      accountValues: JSON.stringify(accountValues),
+      repoLabels: JSON.stringify(repoCommitCounts.map((r) => r.name)),
+      repoValues: JSON.stringify(repoCommitCounts.map((r) => r.count)),
+      totalCommits,
+      totalSyncs,
+      mostActiveRepo,
+    });
+  } catch (err) {
+    console.error('Stats error:', err);
+    res.render('stats', {
+      repos: [], accounts: [],
+      weekLabels: '[]', weekValues: '[]',
+      accountLabels: '[]', accountValues: '[]',
+      repoLabels: '[]', repoValues: '[]',
+      totalCommits: 0, totalSyncs: 0, mostActiveRepo: '-',
+    });
+  }
+});
+
+// --- Webhook beheer --------------------------------------------------------
+
+router.get('/settings/webhooks', async (req, res) => {
+  try {
+    const repos = await pool.query('SELECT * FROM repos WHERE user_id = ? ORDER BY group_name, name', [req.session.user.id]);
+    const host = req.headers.host || 'localhost:' + (process.env.PORT || '3050');
+    const webhookUrl = `${req.protocol}://${host}/api/webhook/github`;
+    res.render('webhooks', { repos, webhookUrl });
+  } catch (err) {
+    console.error('Webhooks error:', err);
+    res.render('webhooks', { repos: [], webhookUrl: '' });
+  }
+});
+
 module.exports = router;

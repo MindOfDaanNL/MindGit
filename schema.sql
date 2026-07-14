@@ -66,3 +66,32 @@ CREATE TABLE IF NOT EXISTS sync_logs (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (repo_id) REFERENCES repos(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Pull requests (cached from GitHub API)
+CREATE TABLE IF NOT EXISTS pull_requests (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  repo_id INT NOT NULL,
+  pr_number INT NOT NULL,
+  title VARCHAR(500) NOT NULL,
+  body TEXT,
+  state VARCHAR(20) NOT NULL DEFAULT 'open',
+  author VARCHAR(100) DEFAULT '',
+  head_branch VARCHAR(200) DEFAULT '',
+  base_branch VARCHAR(200) DEFAULT '',
+  html_url VARCHAR(500) DEFAULT '',
+  is_merged TINYINT(1) NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  FOREIGN KEY (repo_id) REFERENCES repos(id) ON DELETE CASCADE,
+  UNIQUE KEY unique_repo_pr (repo_id, pr_number)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Webhook configuratie per repo
+CREATE TABLE IF NOT EXISTS webhooks (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  repo_id INT NOT NULL,
+  github_webhook_id INT DEFAULT NULL,
+  active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (repo_id) REFERENCES repos(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

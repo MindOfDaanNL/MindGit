@@ -1,0 +1,21 @@
+{
+  "name": "MindGit - Repository Manager",
+  "short_name": "MindGit",
+  "description": "Self-hosted Git repository manager with multi-account GitHub support",
+  "start_url": "/repos",
+  "display": "standalone",
+  "background_color": "#0a0a0f",
+  "theme_color": "#7c6cff",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": ["developer-tools", "productivity"],
+  "lang": "nl",
+  "dir": "auto"
+}

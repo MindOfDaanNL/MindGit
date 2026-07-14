@@ -112,6 +112,55 @@ app.use(corsMiddleware);
 
 app.use(flash());
 
+// async logging helper
+async function dbLog(repoId, action, message) {
+  try {
+    await pool.query('INSERT INTO sync_logs (repo_id, action, message) VALUES (?, ?, ?)', [repoId, action, message]);
+  } catch (e) {
+    // niet fataal als logging faalt
+  }
+}
+
+// Webhook endpoint voor GitHub push events (geen CSRF nodig)
+app.post('/api/webhook/github', express.json({ limit: '1mb' }), async (req, res) => {
+  const event = req.headers['x-github-event'];
+  if (!event) return res.status(400).json({ error: 'Missing X-GitHub-Event header' });
+
+  // Alleen push events verwerken
+  if (event !== 'push') return res.status(200).json({ ok: true, ignored: event });
+
+  const payload = req.body;
+  const remoteShort = payload.repository && payload.repository.full_name;
+  if (!remoteShort) return res.status(200).json({ ok: true, ignored: 'no-repo' });
+
+  try {
+    const repos = await pool.query('SELECT * FROM repos WHERE remote = ?', [remoteShort]);
+    const io = req.app.get('io');
+
+    for (const repo of repos) {
+      const { token } = await getRepoToken(pool, repo);
+      await syncRepo(repo, token, { io, log: dbLog });
+      if (io) {
+        const st = getRepoStatus(repo.path, token);
+        const rd = getRepoData(repo.path);
+        io.to(`repo-${repo.id}`).emit('repo-update', {
+          id: repo.id, name: repo.name, path: repo.path, remote: repo.remote,
+          status: st, gitData: rd,
+        });
+        io.to(`user-watch-${repo.user_id}`).emit('repo-update', {
+          id: repo.id, name: repo.name, path: repo.path, remote: repo.remote,
+          status: st, gitData: rd,
+        });
+      }
+    }
+
+    res.status(200).json({ ok: true, synced: repos.length });
+  } catch (err) {
+    console.error('Webhook error:', err);
+    res.status(500).json({ error: 'Webhook processing failed' });
+  }
+});
+
 // API routes voor de desktop app (geen CSRF nodig; sessie-gebaseerd)
 app.use('/api', apiRoutes);
 
@@ -180,14 +229,6 @@ async function emitAllRepoStatusForUser(socket, userId) {
     }
   } catch (e) {
     // niet fataal
-  }
-}
-
-async function dbLog(repoId, action, message) {
-  try {
-    await pool.query('INSERT INTO sync_logs (repo_id, action, message) VALUES (?, ?, ?)', [repoId, action, message]);
-  } catch (e) {
-    // niet fataal als logging faalt
   }
 }
 
