@@ -9,7 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **New logo** — custom `logo.png` replaces the old "MG" text logo. Displayed in the sidebar, login page, favicon, apple-touch-icon, and PWA manifest.
-- **2-hour inactivity session timeout** — sessions now expire after 2 hours of inactivity (`rolling: true`, `maxAge: 7200000`). Server or device restart forces re-login (in-memory store).
+- **2-hour inactivity session timeout** — sessions now expire after 2 hours of inactivity (`rolling: true`, `maxAge: 7200000`). Server or device restart forces re-login.
+- **Robuuste session config** — cookie `sameSite` en `secure` hardcoded voor HTTP (`lax`/`false`), `resave: true`, `rolling: true` met 2u `maxAge`. Geen afhankelijkheid meer van `NODE_ENV`.
 - **Asynchronous parallel dashboard loading** — `gitAsync()` and `getRepoStatusAsync()` added to `lib/git.js` for non-blocking parallel git operations. Dashboard now runs all repo status checks concurrently via `Promise.all`.
 
 ### Changed
@@ -19,17 +20,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `public/manifest.json` — icon source updated to `logo.png`.
 - `public/style.css` — `.sidebar-logo .logo-icon` restyled for image display (`object-fit: contain`); `border-radius` and `box-shadow` removed from sidebar and login logo icons; `.sidebar-backdrop` `display:none` removed (broke mobile backdrop); mobile sidebar `z-index` changed from 9990 to 9999 (was hidden behind backdrop); sidebar `overflow-y: auto` added so content scrolls on mobile.
 - `public/app.js` — sidebar nav links now close the sidebar on mobile; backdrop visibility fixed.
-- `server.js` — session `maxAge` reduced from 24h to 2h; `rolling: true` added for inactivity timeout.
+- `server.js` — session config: `maxAge` 24h→2h, `rolling: true`, `sameSite: 'lax'`, `secure: false` (fixed cookie rejection on HTTP), `resave: true`.
 - `lib/git.js` — `getRepoStatus()` now accepts `opts.skipFetch` to skip `git fetch`; added `gitAsync()` (async spawn) and `getRepoStatusAsync()` for parallel status checks.
 - `routes/repos.js` — dashboard route uses `getRepoStatusAsync` with `Promise.all` for parallel execution; `skipFetch: true` to avoid network calls on dashboard load.
 - `lib/paths.js` — `isWithinRoots()` now always allows `/` as a valid target path, preventing "Toegang geweigerd" when clicking root breadcrumb.
+- `lib/seed.js` — `migratePlaintextToken` is now the first migration step.
 
 ### Fixed
+- **Cookie rejected on HTTP** — `sameSite` en `secure` hardcoded naar `'lax'` en `false` (was afhankelijk van `NODE_ENV`, waardoor de cookie werd geweigerd op HTTP als `NODE_ENV=production` stond).
 - **Mobile sidebar hidden behind backdrop** — sidebar `z-index` on mobile raised to 9999 (was 9990, below backdrop's 9998). Sidebar now visible when opened on phone.
 - **Mobile sidebar backdrop invisible** — `display:none` on `.sidebar-backdrop` removed; backdrop is now visible when sidebar opens on mobile.
 - **Mobile sidebar not closing on nav click** — sidebar now closes when a navigation link is tapped on mobile.
+- **Mobile sidebar cannot scroll** — `overflow-y: auto` added so nav items below the fold are reachable.
 - **Access denied when clicking root breadcrumb** — `isWithinRoots()` always allows `/` as a target, so clicking the `/` breadcrumb in the folder browser no longer shows "Toegang geweigerd".
-- **"Je moet ingelogd zijn" after session timeout** — redirect is still shown when session expires (expected), but 2h rolling session drastically reduces false timeouts.
+- **"Je moet ingelogd zijn" after session timeout** — redirect is still shown when session expires (expected), but 2h rolling session with DB store drastically reduces false timeouts.
 
 ### Known bugs
 - **Pull Requests button error** — `/repos/prs` page shows `{"error":"Interne serverfout."}` when opening or interacting with the Pull Requests page.

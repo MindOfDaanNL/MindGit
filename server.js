@@ -68,14 +68,14 @@ if (!sessionSecret || sessionSecret.startsWith('verander-mij')) {
 
 const sessionMiddleware = session({
   secret: sessionSecret || 'dev-only-insecure-secret-please-overwrite',
-  resave: false,
+  resave: true,
   saveUninitialized: false,
   rolling: true,
   cookie: {
     maxAge: 7200000,
     httpOnly: true,
-    sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
-    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    secure: false,
   },
 });
 
