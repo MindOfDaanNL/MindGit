@@ -1,21 +1,38 @@
 (function() {
   var btn = document.getElementById('mobileMenuBtn');
   var sidebar = document.getElementById('sidebar');
+
+  function closeSidebar() {
+    if (!sidebar) return;
+    sidebar.classList.remove('open');
+    toggleBackdrop(false);
+    document.body.style.overflow = '';
+  }
+
+  function openSidebar() {
+    if (!sidebar) return;
+    sidebar.classList.add('open');
+    toggleBackdrop(true);
+    document.body.style.overflow = 'hidden';
+  }
+
   if (btn && sidebar) {
     btn.addEventListener('click', function() {
-      sidebar.classList.toggle('open');
-      toggleBackdrop(sidebar.classList.contains('open'));
+      if (sidebar.classList.contains('open')) closeSidebar();
+      else openSidebar();
     });
 
     // Sluit sidebar bij klik op nav link of buiten de nav (mobiel)
     sidebar.addEventListener('click', function(e) {
-      if (window.innerWidth <= 768) {
+      if (window.innerWidth <= 1024) {
         var link = e.target.closest('a');
-        if (link || e.target === sidebar) {
-          sidebar.classList.remove('open');
-          toggleBackdrop(false);
-        }
+        if (link || e.target === sidebar) closeSidebar();
       }
+    });
+
+    // Sluit met Escape
+    document.addEventListener('keydown', function(e) {
+      if (e.key === 'Escape') closeSidebar();
     });
   }
 
@@ -28,18 +45,14 @@
     if (existing) return;
     var backdrop = document.createElement('div');
     backdrop.className = 'sidebar-backdrop';
-    backdrop.addEventListener('click', function() {
-      if (sidebar) sidebar.classList.remove('open');
-      backdrop.remove();
-    });
+    backdrop.addEventListener('click', closeSidebar);
     document.body.appendChild(backdrop);
   }
 
   // Sluit menu bij venster resize naar desktop
   window.addEventListener('resize', function() {
-    if (window.innerWidth > 768 && sidebar && sidebar.classList.contains('open')) {
-      sidebar.classList.remove('open');
-      toggleBackdrop(false);
+    if (window.innerWidth > 1024 && sidebar && sidebar.classList.contains('open')) {
+      closeSidebar();
     }
   });
 

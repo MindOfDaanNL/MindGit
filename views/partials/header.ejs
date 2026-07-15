@@ -12,11 +12,20 @@
   <link rel="icon" href="/icons/logo.png" type="image/png">
   <link rel="apple-touch-icon" href="/icons/logo.png">
   <title><%= typeof title !== 'undefined' ? title + ' - ' : '' %>MindGit</title>
-  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/style.css?v=3">
 </head>
 <body>
   <% var p = typeof page !== 'undefined' ? page : ''; %>
-  <button class="mobile-menu-btn" id="mobileMenuBtn">&#9776;</button>
+  <header class="topbar" id="topbar">
+    <button class="topbar-menu-btn" id="mobileMenuBtn" aria-label="Menu openen">&#9776;</button>
+    <div class="topbar-brand">
+      <img class="topbar-logo" src="/icons/logo.png" alt="MindGit">
+      <span>MindGit</span>
+    </div>
+    <% if (typeof user !== 'undefined' && user) { %>
+      <div class="topbar-user" title="<%= user.username %>"><%= user.username.charAt(0).toUpperCase() %></div>
+    <% } %>
+  </header>
   <div class="app-layout">
     <aside class="sidebar" id="sidebar">
       <div class="sidebar-logo">

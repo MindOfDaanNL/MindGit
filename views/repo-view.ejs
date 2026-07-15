@@ -4,7 +4,7 @@
 <div class="page-header">
   <div>
     <h1 class="flex items-center gap-3">
-      <span class="repo-status-ring <%= repo.color %>" id="repoStatusRing" style="display:inline-flex;width:34px;height:34px;font-size:11px;">
+      <span class="repo-status-ring <%= repo.color %>" id="repoStatusRing" style="display:inline-flex;min-width:40px;width:40px;height:40px;padding:0 4px;font-size:13px;line-height:1;letter-spacing:-0.3px;white-space:nowrap;overflow:hidden;">
         <%= repo.status === 'clean' ? '&#10003;' : (repo.changes > 0 ? repo.changes : '?') %>
       </span>
       <span id="repoName"><%= repo.name %></span>

@@ -58,42 +58,56 @@
   <% } %>
 
   <% repos.forEach(function(repo) {
-       var ringText = '?';
-       if (repo.status === 'clean') ringText = '&#10003;';
-       else if (repo.status === 'changes') ringText = repo.changes || '!';
-       else if (repo.status === 'both') ringText = (repo.changes || '!') + '&#8595;';
-       else if (repo.status === 'behind') ringText = '&#8595;';
-       else if (repo.status === 'no-git') ringText = '!';
+       var ringNum = '';
+       var ringArrow = '';
+       if (repo.status === 'clean') { ringNum = '&#10003;'; }
+       else if (repo.status === 'changes') { ringNum = repo.changes || '!'; }
+       else if (repo.status === 'both') { ringNum = repo.changes || '!'; ringArrow = '&#8595;'; }
+       else if (repo.status === 'behind') { ringNum = '&#8595;'; }
+       else if (repo.status === 'no-git') { ringNum = '!'; }
   %>
     <div class="repo-card status-<%= repo.color %>" data-search="<%= (repo.name + ' ' + (repo.group_name || '') + ' ' + (repo.remote || '') + ' ' + repo.color + ' ' + repo.status).toLowerCase() %>">
-      <div class="repo-status-ring <%= repo.color %>">
-        <%- ringText %>
-      </div>
+      <span class="repo-status-pill <%= repo.color %>"><%= t('repoStatus.' + repo.color) %></span>
+      <% if (repo.status === 'clean') { %>
+        <div class="repo-status-dot green"></div>
+      <% } else { %>
+        <div class="repo-status-ring <%= repo.color %>">
+          <span class="ring-num"><%- ringNum %></span><% if (ringArrow) { %><span class="ring-arrow"><%- ringArrow %></span><% } %>
+        </div>
+      <% } %>
       <div class="repo-info">
         <h3><a href="/repos/view/<%= repo.id %>"><%= repo.name %></a></h3>
         <div class="repo-meta-line" title="<%= repo.path %>">
-          <span><%= repo.path %></span>
+          <span>&#128193; <%= repo.path %></span>
         </div>
         <% if (repo.remote) { %>
           <div class="repo-meta-line">
-            <span style="color:var(--cyan)">github.com/<%= repo.remote %></span>
+            <span style="color:var(--cyan)">&#128288; github.com/<%= repo.remote %></span>
           </div>
         <% } %>
-        <div class="badges">
-          <% if (repo.account) { %><span class="badge badge-neutral" title="<%= repo.account.label %>">@<%= repo.account.github_user %></span><% } %>
-          <% if (repo.branch) { %><span class="badge badge-neutral"><%= repo.branch %></span><% } %>
-          <% if (repo.changes > 0) { %><span class="badge badge-yellow"><%= repo.changes %> <%= t('repoView.changes') %></span><% } %>
-          <% if (repo.behindCount > 0) { %><span class="badge badge-cyan"><%= repo.behindCount %> <%= t('repoView.behind') %></span><% } %>
-          <% if (repo.aheadCount > 0) { %><span class="badge badge-green"><%= repo.aheadCount %> <%= t('repoView.ahead') %></span><% } %>
+        <div class="repo-meta-row">
+          <span class="repo-owner"><% if (repo.account) { %>@<%= repo.account.github_user %><% } %></span>
+          <span class="repo-branch"><% if (repo.branch) { %>&#11166; <%= repo.branch %><% } %></span>
         </div>
-      </div>
-      <div class="repo-actions">
-        <button id="syncBtn-<%= repo.id %>" onclick="syncRepo(<%= repo.id %>)" class="btn btn-primary btn-sm"><%= t('button.sync') %></button>
-        <a href="/repos/view/<%= repo.id %>" class="btn btn-secondary btn-sm"><%= t('button.details') %></a>
-        <form method="POST" action="/repos/remove/<%= repo.id %>" style="display:inline" onsubmit="return confirm(I18N.deleteRepoConfirm.replace('{name}', '<%= repo.name.replace(/'/g, "\\'") %>'))">
-          <%- (typeof csrfInput !== 'undefined' ? csrfInput : '') %>
-          <button type="submit" class="btn btn-danger btn-sm" title="<%= t('button.delete') %>">&#10005;</button>
-        </form>
+        <div class="repo-bottom-row">
+          <div class="repo-badges-left">
+            <% if (repo.changes > 0) { %>
+              <span class="badge badge-yellow">&#9998; <%= repo.changes %> <%= t('repoView.changes') %></span>
+            <% } else { %>
+              <span class="badge badge-green"><%= t('repoView.upToDate') %></span>
+            <% } %>
+            <% if (repo.behindCount > 0) { %><span class="badge badge-cyan">&#8595; <%= repo.behindCount %> <%= t('repoView.behind') %></span><% } %>
+            <% if (repo.aheadCount > 0) { %><span class="badge badge-green">&#8593; <%= repo.aheadCount %> <%= t('repoView.ahead') %></span><% } %>
+          </div>
+          <div class="repo-actions">
+            <button id="syncBtn-<%= repo.id %>" onclick="syncRepo(<%= repo.id %>)" class="btn btn-primary btn-sm"><%= t('button.sync') %></button>
+            <a href="/repos/view/<%= repo.id %>" class="btn btn-secondary btn-sm"><%= t('button.details') %></a>
+            <form method="POST" action="/repos/remove/<%= repo.id %>" style="display:inline-flex" onsubmit="return confirm(I18N.deleteRepoConfirm.replace('{name}', '<%= repo.name.replace(/'/g, "\\'") %>'))">
+              <%- (typeof csrfInput !== 'undefined' ? csrfInput : '') %>
+              <button type="submit" class="btn btn-danger btn-sm" title="<%= t('button.delete') %>">&#10005;</button>
+            </form>
+          </div>
+        </div>
       </div>
     </div>
   <% }); %>
