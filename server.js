@@ -21,6 +21,7 @@ const { csrfMiddleware, enforceCsrf } = require('./lib/csrf');
 const { notFound, errorHandler } = require('./lib/error');
 const { seedSettingsFromEnv } = require('./lib/seed');
 const { getUserGitHub, getRepoToken } = require('./lib/settings');
+const MariaSessionStore = require('./lib/sessionStore');
 const { DEFAULT_LANG, makeT, clientStrings, isSupportedLang } = require('./lib/i18n');
 
 const corsMiddleware = require('cors')({
@@ -66,13 +67,23 @@ if (!sessionSecret || sessionSecret.startsWith('verander-mij')) {
   console.warn('\x1b[33m[WAARSCHUWING] SESSION_SECRET is niet ingesteld of is nog de standaardwaarde. Stel een sterke waarde in via .env.\x1b[0m');
 }
 
+// Sessie-geldigheid (idle timeout). Standaard 2 uur (7200000 ms),
+// overschrijfbaar via SESSION_TTL_MS in .env.
+const SESSION_TTL = parseInt(process.env.SESSION_TTL_MS || '7200000', 10);
+
+// Permanente session store in MariaDB zodat sessies restarts en meerdere
+// PM2-instances overleven (de standaard MemoryStore wist alles bij een
+// herstart, waardoor je direct werd uitgelogd).
+const sessionStore = new MariaSessionStore({ ttl: Math.floor(SESSION_TTL / 1000) });
+
 const sessionMiddleware = session({
   secret: sessionSecret || 'dev-only-insecure-secret-please-overwrite',
-  resave: true,
+  store: sessionStore,
+  resave: false,
   saveUninitialized: false,
   rolling: true,
   cookie: {
-    maxAge: 7200000,
+    maxAge: SESSION_TTL,
     httpOnly: true,
     sameSite: 'lax',
     secure: false,
@@ -384,6 +395,14 @@ const PORT = parseInt(process.env.PORT || '3050', 10);
     await seedSettingsFromEnv(pool);
   } catch (e) {
     console.warn('Kon seed/migratie niet uitvoeren:', e.message);
+  }
+
+  // Zorg dat de sessions-tabel bestaat en ruim verlopen sessies periodiek op.
+  try {
+    await sessionStore._ensureTable();
+    setInterval(() => sessionStore.clearExpired(), 60 * 60 * 1000);
+  } catch (e) {
+    console.warn('Kon session store niet initialiseren:', e.message);
   }
 
   server.listen(PORT, () => {

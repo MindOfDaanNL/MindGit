@@ -95,3 +95,14 @@ CREATE TABLE IF NOT EXISTS webhooks (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (repo_id) REFERENCES repos(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Sessies (Express session store, persistent in MariaDB)
+-- Eigen tabelnaam (mindgit_sessions) om niet te botsen met een eventueel
+-- al bestaande 'sessions' tabel van een andere applicatie in dezelfde DB.
+CREATE TABLE IF NOT EXISTS mindgit_sessions (
+  session_id VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL,
+  expires BIGINT NOT NULL,
+  data MEDIUMTEXT CHARACTER SET utf8mb4,
+  PRIMARY KEY (session_id),
+  KEY idx_expires (expires)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
