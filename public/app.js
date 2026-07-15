@@ -7,11 +7,14 @@
       toggleBackdrop(sidebar.classList.contains('open'));
     });
 
-    // Sluit sidebar als je op de rand buiten de nav klikt
+    // Sluit sidebar bij klik op nav link of buiten de nav (mobiel)
     sidebar.addEventListener('click', function(e) {
-      if (e.target === sidebar && window.innerWidth <= 768) {
-        sidebar.classList.remove('open');
-        toggleBackdrop(false);
+      if (window.innerWidth <= 768) {
+        var link = e.target.closest('a');
+        if (link || e.target === sidebar) {
+          sidebar.classList.remove('open');
+          toggleBackdrop(false);
+        }
       }
     });
   }

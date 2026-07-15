@@ -1,6 +1,6 @@
 {
   "name": "MindGit",
-  "version": "1.0.0",
+  "version": "1.3.3",
   "description": "Web dashboard voor het beheren van lokale Git repositories en GitHub synchronisatie (MindFramework).",
   "main": "server.js",
   "scripts": {

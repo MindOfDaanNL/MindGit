@@ -14,6 +14,7 @@ const {
   getBranch,
   hasUncommittedChanges,
   getRepoStatus,
+  getRepoStatusAsync,
   getRepoData,
   syncRepo,
 } = require('../lib/git');
@@ -90,13 +91,12 @@ router.get('/', async (req, res) => {
     const accounts = await listAccountsMeta(pool, req.session.user.id);
     const accountById = new Map(accounts.map((a) => [a.id, a]));
 
-    const enriched = [];
-    for (const r of repos) {
+    const enriched = await Promise.all(repos.map(async (r) => {
       const { token } = await getRepoToken(pool, r);
-      const st = getRepoStatus(r.path, token);
+      const st = await getRepoStatusAsync(r.path, token, { skipFetch: true });
       const account = r.account_id ? accountById.get(r.account_id) : null;
-      enriched.push({ ...r, ...st, account });
-    }
+      return { ...r, ...st, account };
+    }));
     res.render('dashboard', { repos: enriched, token: '', accounts });
   } catch (err) {
     // eslint-disable-next-line no-console

@@ -5,6 +5,39 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.3] — 2026-07-15
+
+### Added
+- **New logo** — custom `logo.png` replaces the old "MG" text logo. Displayed in the sidebar, login page, favicon, apple-touch-icon, and PWA manifest.
+- **2-hour inactivity session timeout** — sessions now expire after 2 hours of inactivity (`rolling: true`, `maxAge: 7200000`). Server or device restart forces re-login (in-memory store).
+- **Asynchronous parallel dashboard loading** — `gitAsync()` and `getRepoStatusAsync()` added to `lib/git.js` for non-blocking parallel git operations. Dashboard now runs all repo status checks concurrently via `Promise.all`.
+
+### Changed
+- `Dev/logo.png` copied to `public/icons/logo.png`
+- `views/partials/header.ejs` — sidebar logo now uses an `<img>` tag; favicon and apple-touch-icon reference `logo.png` instead of `icon.svg`; redundant inline emoji favicon removed.
+- `views/login.ejs` — login page logo now uses `<img src="/icons/logo.png">` instead of "MG" text.
+- `public/manifest.json` — icon source updated to `logo.png`.
+- `public/style.css` — `.sidebar-logo .logo-icon` restyled for image display (`object-fit: contain`); `border-radius` and `box-shadow` removed from sidebar and login logo icons; `.sidebar-backdrop` `display:none` removed (broke mobile backdrop); mobile sidebar `z-index` changed from 9990 to 9999 (was hidden behind backdrop); sidebar `overflow-y: auto` added so content scrolls on mobile.
+- `public/app.js` — sidebar nav links now close the sidebar on mobile; backdrop visibility fixed.
+- `server.js` — session `maxAge` reduced from 24h to 2h; `rolling: true` added for inactivity timeout.
+- `lib/git.js` — `getRepoStatus()` now accepts `opts.skipFetch` to skip `git fetch`; added `gitAsync()` (async spawn) and `getRepoStatusAsync()` for parallel status checks.
+- `routes/repos.js` — dashboard route uses `getRepoStatusAsync` with `Promise.all` for parallel execution; `skipFetch: true` to avoid network calls on dashboard load.
+- `lib/paths.js` — `isWithinRoots()` now always allows `/` as a valid target path, preventing "Toegang geweigerd" when clicking root breadcrumb.
+
+### Fixed
+- **Mobile sidebar hidden behind backdrop** — sidebar `z-index` on mobile raised to 9999 (was 9990, below backdrop's 9998). Sidebar now visible when opened on phone.
+- **Mobile sidebar backdrop invisible** — `display:none` on `.sidebar-backdrop` removed; backdrop is now visible when sidebar opens on mobile.
+- **Mobile sidebar not closing on nav click** — sidebar now closes when a navigation link is tapped on mobile.
+- **Access denied when clicking root breadcrumb** — `isWithinRoots()` always allows `/` as a target, so clicking the `/` breadcrumb in the folder browser no longer shows "Toegang geweigerd".
+- **"Je moet ingelogd zijn" after session timeout** — redirect is still shown when session expires (expected), but 2h rolling session drastically reduces false timeouts.
+
+### Known bugs
+- **Pull Requests button error** — `/repos/prs` page shows `{"error":"Interne serverfout."}` when opening or interacting with the Pull Requests page.
+- **Statistics page empty** — `/repos/stats` shows "No data to display yet" even when repos have commits.
+- **Discord Notifications not working** — Discord webhook notifications do not send despite correct configuration.
+
+---
+
 ## [Unreleased]
 
 ### Planned
