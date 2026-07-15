@@ -60,6 +60,10 @@ const syncLimiter = rateLimit({
 const app = express();
 const server = http.createServer(app);
 
+// Trust reverse proxy (nginx, etc.) zodat req.ip, req.protocol en
+// rate limiting correct werken achter een proxy.
+app.set('trust proxy', 1);
+
 // Session config (gedeeld door Express en Socket.IO)
 const sessionSecret = process.env.SESSION_SECRET;
 if (!sessionSecret || sessionSecret.startsWith('verander-mij')) {

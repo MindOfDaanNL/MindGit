@@ -53,6 +53,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.3.3] — 2026-07-12
+
+### Fixed
+- **Nginx reverse proxy support** — added `app.set('trust proxy', 1)` in `server.js`. Zonder deze instelling zag Express alleen `127.0.0.1` als client IP, waardoor sessies, rate limiting en `X-Forwarded-*` headers niet correct werkten achter nginx.
+
+### Changed
+- `server.js` — `app.set('trust proxy', 1)` toegevoegd na `const app = express()`.
+
+---
+
 ## [1.3.2] — 2026-07-12
 
 ### Fixed
