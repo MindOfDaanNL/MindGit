@@ -1,18 +1,11 @@
     </main>
   </div>
-  <!-- PWA + offline scripts -->
+    <!-- PWA + offline scripts -->
   <script>
   (function() {
     var deferredPrompt = null;
     var installBanner = document.getElementById('pwaInstallBanner');
     var offlineIndicator = document.getElementById('offlineIndicator');
-
-    // Registreer service worker
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js').catch(function() {
-        // SW registratie mag stil falen
-      });
-    }
 
     // Detecteer beforeinstallprompt (PWA)
     window.addEventListener('beforeinstallprompt', function(e) {
