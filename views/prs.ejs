@@ -69,7 +69,7 @@ async function mergePR(repoId, number) {
     var res = await fetch('/repos/prs/' + repoId + '/merge/' + number, { method: 'POST' });
     var data = await res.json();
     if (data.ok) {
-      btn.textContent = "<%= t('pr.merged').replace('%s', '#' + number) %>";
+      btn.textContent = "<%= t('pr.merged').replace('%s', '#') %>" + number;
       btn.className = 'btn btn-success btn-sm';
       setTimeout(function() { location.reload(); }, 1500);
     } else {

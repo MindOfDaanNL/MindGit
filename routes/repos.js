@@ -832,7 +832,7 @@ router.get('/stats', async (req, res) => {
     const syncCounts = {};
     for (const repo of repos) {
       const [row] = await pool.query('SELECT COUNT(*) AS c FROM sync_logs WHERE repo_id = ?', [repo.id]);
-      syncCounts[repo.name] = row ? row.c : 0;
+      syncCounts[repo.name] = row ? Number(row.c) : 0;
     }
 
     // Commits per week (laatste 12 weken)
