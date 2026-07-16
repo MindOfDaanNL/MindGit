@@ -3,28 +3,23 @@
 require('dotenv').config();
 const pool = require('../db');
 const { getGlobalSetting } = require('../lib/settings');
-
-async function columnExists(table, column) {
-  const rows = await pool.query(`SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?`, [table, column]);
-  return rows && rows.length > 0;
-}
+const { columnExists } = require('../lib/db-helpers');
 
 async function run() {
   try {
-    if (!(await columnExists('users', 'github_user'))) {
+    if (!(await columnExists(pool, 'users', 'github_user'))) {
       await pool.query('ALTER TABLE users ADD COLUMN github_user VARCHAR(100) DEFAULT \'\'');
       console.log('users.github_user toegevoegd');
     }
-    if (!(await columnExists('users', 'github_token_encrypted'))) {
+    if (!(await columnExists(pool, 'users', 'github_token_encrypted'))) {
       await pool.query('ALTER TABLE users ADD COLUMN github_token_encrypted TEXT');
       console.log('users.github_token_encrypted toegevoegd');
     }
-    if (!(await columnExists('repos', 'group_name'))) {
+    if (!(await columnExists(pool, 'repos', 'group_name'))) {
       await pool.query('ALTER TABLE repos ADD COLUMN group_name VARCHAR(100) DEFAULT \'\'');
       console.log('repos.group_name toegevoegd');
     }
 
-    // Kopieer globale GitHub instellingen naar bestaande gebruikers als ze nog leeg zijn
     const globalToken = await getGlobalSetting(pool, 'token');
     const globalUser = await getGlobalSetting(pool, 'githubUser');
 

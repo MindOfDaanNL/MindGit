@@ -191,7 +191,7 @@
     <% } else { %>
       <% logs.forEach(function(log) { %>
         <div class="log-entry">
-          <span class="time">[<%= new Date(log.created_at).toLocaleString('nl-NL') %>]</span>
+          <span class="time">[<%= new Date(log.created_at).toLocaleString(typeof lang !== 'undefined' && lang === 'en' ? 'en-US' : 'nl-NL') %>]</span>
           <span class="action"><%= log.action %></span>
           <%= log.message %>
         </div>
@@ -281,6 +281,7 @@ function updateUI(data) {
   var bhLabel = "<%= t('repoView.behind') %>";
   var ahLabel = "<%= t('repoView.ahead') %>";
   var upLabel = "<%= t('repoView.upToDate') %>";
+  var dateLocale = "<%= (typeof lang !== 'undefined' && lang === 'en') ? 'en-US' : 'nl-NL' %>";
   if (st.changes > 0) html += '<span class="badge badge-yellow">' + st.changes + ' ' + chLabel + '</span> ';
   if (st.behindCount > 0) html += '<span class="badge badge-cyan">' + st.behindCount + ' ' + bhLabel + '</span> ';
   if (st.aheadCount > 0) html += '<span class="badge badge-green">' + st.aheadCount + ' ' + ahLabel + '</span> ';

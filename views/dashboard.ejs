@@ -8,10 +8,10 @@
   </div>
   <div class="header-actions">
     <a href="/repos/create" class="btn btn-success"><%= t('action.newRepo') %></a>
-    <form method="POST" action="/repos/sync-all" style="display:inline" onsubmit="return confirm(I18N.syncAllConfirm)">
+    <form method="POST" action="/repos/sync-all" style="display:flex;gap:6px;align-items:center" onsubmit="return confirm(I18N.syncAllConfirm)">
       <%- (typeof csrfInput !== 'undefined' ? csrfInput : '') %>
-      <input type="hidden" name="commitMessage" id="syncAllMessage" value="">
-      <button type="submit" class="btn btn-primary" id="btnSyncAll"><%= t('action.syncAll') %></button>
+      <input type="text" name="commitMessage" placeholder="<%= t('repoView.commitMessagePlaceholder') %>" style="font-size:12px;padding:8px 10px;background:var(--bg-input);border:1px solid var(--border);border-radius:8px;color:var(--text);width:180px;">
+      <button type="submit" class="btn btn-primary"><%= t('action.syncAll') %></button>
     </form>
     <a href="/repos/watch" class="btn btn-primary" style="background:linear-gradient(135deg,#7c6cff,#e040fb);"><%= t('action.watch') %></a>
   </div>

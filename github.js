@@ -1,8 +1,8 @@
 const fs = require('fs');
 const path = require('path');
 const { exec } = require('child_process');
-const https = require('https');
 const readline = require('readline');
+const { apiRequest } = require('./lib/github-api');
 const {
   git: gitLib,
   isGitRepo,
@@ -51,45 +51,6 @@ function ask(question) {
       iface.close();
       resolve(answer.trim());
     });
-  });
-}
-
-function apiRequest(method, endpoint, token, data) {
-  return new Promise((resolve, reject) => {
-    const url = new URL(endpoint, 'https://api.github.com');
-    const options = {
-      hostname: url.hostname,
-      path: url.pathname + url.search,
-      method,
-      headers: {
-        'Authorization': `token ${token}`,
-        'Accept': 'application/vnd.github.v3+json',
-        'User-Agent': 'MindFramework-GitHub-Manager',
-        'Content-Type': 'application/json',
-      },
-    };
-
-    const req = https.request(options, (res) => {
-      let body = '';
-      res.on('data', (chunk) => (body += chunk));
-      res.on('end', () => {
-        try {
-          const json = JSON.parse(body);
-          if (res.statusCode >= 200 && res.statusCode < 300) {
-            resolve(json);
-          } else {
-            reject(new Error(json.message || `HTTP ${res.statusCode}: ${body}`));
-          }
-        } catch {
-          if (res.statusCode >= 200 && res.statusCode < 300) resolve(body);
-          else reject(new Error(`HTTP ${res.statusCode}: ${body}`));
-        }
-      });
-    });
-
-    req.on('error', reject);
-    if (data) req.write(JSON.stringify(data));
-    req.end();
   });
 }
 

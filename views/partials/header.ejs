@@ -9,6 +9,15 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="MindGit">
   <link rel="manifest" href="/manifest.json">
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').then(function(reg) {
+        console.log('[PWA] ServiceWorker geregistreerd:', reg.scope);
+      }).catch(function(err) {
+        console.warn('[PWA] ServiceWorker registratie mislukt:', err);
+      });
+    }
+  </script>
   <link rel="icon" href="/icons/logo.png" type="image/png">
   <link rel="apple-touch-icon" href="/icons/logo.png">
   <title><%= typeof title !== 'undefined' ? title + ' - ' : '' %>MindGit</title>
@@ -142,45 +151,7 @@ window.I18N = <%- JSON.stringify(typeof i18nClient !== 'undefined' ? i18nClient 
     <div class="modal-body" id="modalBody"></div>
   </div>
 </div>
-<style>
-.modal-overlay {
-  position: fixed; inset: 0; z-index: 99999;
-  background: rgba(0,0,0,0.7); backdrop-filter: blur(4px);
-  display: flex; align-items: center; justify-content: center;
-  padding: 20px; animation: fadeIn 0.2s ease;
-}
-.modal-content {
-  background: var(--bg-card); border: 1px solid var(--border);
-  border-radius: var(--radius); max-width: 860px; width: 100%;
-  max-height: 85vh; display: flex; flex-direction: column;
-  box-shadow: var(--shadow-lg); animation: slideUp 0.25s ease;
-}
-.modal-header {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 16px 20px; border-bottom: 1px solid var(--border);
-  font-size: 15px; font-weight: 700; color: var(--text-primary);
-}
-.modal-close {
-  background: none; border: none; color: var(--text-muted);
-  font-size: 24px; cursor: pointer; width: 32px; height: 32px;
-  display: flex; align-items: center; justify-content: center;
-  border-radius: 6px; transition: background var(--transition);
-}
-.modal-close:hover { background: var(--bg-hover); color: var(--text-primary); }
-.modal-body {
-  padding: 20px; overflow-y: auto; font-size: 13px; line-height: 1.6;
-  font-family: 'JetBrains Mono', monospace; white-space: pre-wrap;
-  word-break: break-all; color: var(--text-secondary);
-}
-.modal-body .diff-added { color: #4caf50; }
-.modal-body .diff-removed { color: var(--red); }
-.modal-body .diff-header { color: var(--accent); font-weight: 600; }
-.modal-body .diff-hunk { color: var(--cyan); }
-@keyframes slideUp {
-  from { opacity: 0; transform: translateY(20px) scale(0.97); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-</style>
+
 <script>
 function openModal(title, html) {
   document.getElementById('modalTitle').textContent = title;

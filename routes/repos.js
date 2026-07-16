@@ -5,7 +5,6 @@ require('dotenv').config();
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
-const https = require('https');
 const pool = require('../db');
 const { BROWSE_ROOTS, isWithinRoots } = require('../lib/paths');
 const {
@@ -34,54 +33,10 @@ const {
 } = require('../lib/settings');
 const { langList, isSupportedLang, DEFAULT_LANG } = require('../lib/i18n');
 const { sendNotification } = require('../lib/notify');
+const { apiRequest } = require('../lib/github-api');
+const { logSync } = require('../lib/db-helpers');
 
 const router = express.Router();
-
-const GITHUB_API = 'https://api.github.com';
-
-function apiRequest(method, endpoint, token, data) {
-  return new Promise((resolve, reject) => {
-    const url = new URL(endpoint, GITHUB_API);
-    const options = {
-      hostname: url.hostname,
-      path: url.pathname + url.search,
-      method,
-      headers: {
-        Authorization: `token ${token}`,
-        Accept: 'application/vnd.github.v3+json',
-        'User-Agent': 'MindFramework-GitHub-Manager',
-        'Content-Type': 'application/json',
-      },
-    };
-
-    const req = https.request(options, (res) => {
-      let body = '';
-      res.on('data', (chunk) => (body += chunk));
-      res.on('end', () => {
-        try {
-          const json = JSON.parse(body);
-          if (res.statusCode >= 200 && res.statusCode < 300) resolve(json);
-          else reject(new Error(json.message || `HTTP ${res.statusCode}`));
-        } catch {
-          if (res.statusCode >= 200 && res.statusCode < 300) resolve(body);
-          else reject(new Error(`HTTP ${res.statusCode}`));
-        }
-      });
-    });
-
-    req.on('error', reject);
-    if (data) req.write(JSON.stringify(data));
-    req.end();
-  });
-}
-
-async function logSync(repoId, action, message) {
-  try {
-    await pool.query('INSERT INTO sync_logs (repo_id, action, message) VALUES (?, ?, ?)', [repoId, action, message]);
-  } catch {
-    // logging mag niet crashen
-  }
-}
 
 // --- Routes ---------------------------------------------------------------
 
@@ -99,7 +54,6 @@ router.get('/', async (req, res) => {
     }));
     res.render('dashboard', { repos: enriched, token: '', accounts });
   } catch (err) {
-    // eslint-disable-next-line no-console
     console.error('Dashboard error:', err);
     res.render('dashboard', { repos: [], token: '', accounts: [] });
   }
@@ -179,17 +133,17 @@ router.post('/create', async (req, res) => {
 
       const files = fs.readdirSync(absolutePath).filter((f) => !f.startsWith('.'));
       if (files.length > 0) {
-        git('add -A', absolutePath);
+        git(['add', '-A'], absolutePath);
         git(['commit', '-m', 'Initial commit'], absolutePath);
       } else {
         fs.writeFileSync(path.join(absolutePath, 'README.md'), `# ${repoName}\n\n${description || ''}\n`);
-        git('add -A', absolutePath);
+        git(['add', '-A'], absolutePath);
         git(['commit', '-m', 'Initial commit'], absolutePath);
       }
     } else {
       const existing = git('remote get-url origin', absolutePath);
       if (!existing || !existing.includes('github.com')) {
-        if (existing) git('remote remove origin', absolutePath);
+        if (existing) git(['remote', 'remove', 'origin'], absolutePath);
         git(['remote', 'add', 'origin', remoteUrl], absolutePath);
       }
     }
@@ -205,7 +159,6 @@ router.post('/create', async (req, res) => {
     req.flash('success', `Repository "${repoName}" aangemaakt en gesynct!`);
     res.redirect('/repos');
   } catch (err) {
-    // eslint-disable-next-line no-console
     console.error('Create repo error:', err);
     req.flash('error', 'Fout bij aanmaken. Controleer je instellingen en probeer opnieuw.');
     res.redirect('/repos/create');
@@ -249,13 +202,11 @@ router.post('/add', async (req, res) => {
       remoteShort = remote.replace(/^https:\/\/github\.com\//, '').replace(/\.git$/, '');
     }
 
-    // Account bepalen: expliciet gekozen, anders detecteren op basis van remote
     let account_id_for_repo = accountId ? parseInt(accountId, 10) : null;
     if (!account_id_for_repo && remoteShort) {
       const detected = await detectAccountForRemote(pool, req.session.user.id, remoteShort);
       if (detected) account_id_for_repo = detected.id;
     }
-    // Fallback naar default account indien geen keuze en geen detectie
     if (!account_id_for_repo) {
       const def = await getDefaultAccount(pool, req.session.user.id);
       if (def) account_id_for_repo = def.id;
@@ -264,7 +215,7 @@ router.post('/add', async (req, res) => {
     if (remoteShort) {
       const existingRemote = git('remote get-url origin', absolutePath);
       const remoteUrl = `https://github.com/${remoteShort}.git`;
-      if (existingRemote) git('remote remove origin', absolutePath);
+      if (existingRemote) git(['remote', 'remove', 'origin'], absolutePath);
       git(['remote', 'add', 'origin', remoteUrl], absolutePath);
     }
 
@@ -276,7 +227,6 @@ router.post('/add', async (req, res) => {
     req.flash('success', `Repository "${name}" toegevoegd!`);
     res.redirect('/repos');
   } catch (err) {
-    // eslint-disable-next-line no-console
     console.error('Add repo error:', err);
     req.flash('error', 'Fout bij toevoegen. Probeer opnieuw.');
     res.redirect('/repos/add');
@@ -305,9 +255,7 @@ router.post('/edit/:id', async (req, res) => {
       return res.redirect('/repos');
     }
 
-    // Account mag null zijn (legacy fallback) — accepteer lege string
     const accId = accountId && accountId !== '' ? parseInt(accountId, 10) : null;
-    // Valideer dat het account van deze user is indien ingevuld
     if (accId) {
       const acc = await getAccount(pool, accId, req.session.user.id);
       if (!acc) {
@@ -379,11 +327,8 @@ router.get('/status/:id', async (req, res) => {
     const { token } = await getRepoToken(pool, repo);
     const status = getRepoStatus(repo.path, token);
     const data = getRepoData(repo.path);
-
-    if (status.remote && status.remote.includes('@')) {
-      status.remote = status.remote.replace(/https:\/\/[^@]+@github\.com\//, '');
-      status.remote = status.remote.replace(/\.git$/, '');
-    }
+    const cleanRemote = require('../lib/git').cleanRemoteUrl(status.remote);
+    status.remote = cleanRemote;
 
     res.json({ ...repo, ...status, gitData: data });
   } catch (err) {
@@ -419,6 +364,7 @@ router.get('/view/:id', async (req, res) => {
       gitStatus: data.gitStatus,
       accounts,
       currentAccount,
+      lang: req.session.user && req.session.user.language ? req.session.user.language : DEFAULT_LANG,
     });
   } catch (err) {
     req.flash('error', 'Kon repository niet openen.');
@@ -505,12 +451,11 @@ router.post('/settings/notifications', async (req, res) => {
 router.get('/watch', async (req, res) => {
   try {
     const repos = await pool.query('SELECT * FROM repos WHERE user_id = ? ORDER BY group_name, name', [req.session.user.id]);
-    const enriched = [];
-    for (const r of repos) {
+    const enriched = await Promise.all(repos.map(async (r) => {
       const { token } = await getRepoToken(pool, r);
-      const st = getRepoStatus(r.path, token);
-      enriched.push({ ...r, ...st });
-    }
+      const st = await getRepoStatusAsync(r.path, token, { skipFetch: true });
+      return { ...r, ...st };
+    }));
     res.render('watch', { repos: enriched });
   } catch (err) {
     req.flash('error', 'Kon de watch-pagina niet laden.');
@@ -527,7 +472,7 @@ router.get('/settings', async (req, res) => {
   res.render('settings', {
     accounts,
     githubUser: user ? user.github_user : '',
-    token: '', // backward compat met EJS template indien nodig
+    token: '',
     langList,
     currentLang,
   });
@@ -591,7 +536,6 @@ router.post('/settings/language', async (req, res) => {
   const lang = isSupportedLang(language) ? language : DEFAULT_LANG;
   try {
     await pool.query('UPDATE users SET language = ? WHERE id = ?', [lang, req.session.user.id]);
-    // Update sessie direct zodat de volgende request de nieuwe taal gebruikt
     if (req.session.user) req.session.user.language = lang;
     req.flash('success', req.app.locals.t ? req.app.locals.t('language.saved') : 'Taalvoorkeur opgeslagen.');
     res.redirect('/repos/settings');
@@ -743,7 +687,6 @@ router.get('/activity', async (req, res) => {
     for (const repo of repos) {
       if (!repo.path) continue;
 
-      // Git log ophalen (laatste 30 commits per repo)
       const logOutput = git('log --oneline --format="%H|%an|%ae|%aI|%s" -30', repo.path);
       if (logOutput) {
         logOutput.split('\n').filter(Boolean).forEach((line) => {
@@ -764,7 +707,6 @@ router.get('/activity', async (req, res) => {
         });
       }
 
-      // Sync logs
       const logs = await pool.query(
         'SELECT action, message, created_at FROM sync_logs WHERE repo_id = ? ORDER BY created_at DESC LIMIT 20',
         [repo.id]
@@ -801,7 +743,6 @@ router.get('/stats', async (req, res) => {
     const repos = await pool.query('SELECT * FROM repos WHERE user_id = ? ORDER BY group_name, name', [req.session.user.id]);
     const accounts = await listAccountsMeta(pool, req.session.user.id);
 
-    // Commit data per repo (laatste 1000 commits voor statistieken)
     const commitData = [];
     const repoCommitCounts = [];
 
@@ -828,14 +769,12 @@ router.get('/stats', async (req, res) => {
       repoCommitCounts.push({ name: repo.name, count });
     }
 
-    // Sync counts
     const syncCounts = {};
     for (const repo of repos) {
       const [row] = await pool.query('SELECT COUNT(*) AS c FROM sync_logs WHERE repo_id = ?', [repo.id]);
       syncCounts[repo.name] = row ? Number(row.c) : 0;
     }
 
-    // Commits per week (laatste 12 weken)
     const weeks = {};
     for (const c of commitData) {
       const d = new Date(c.date);
@@ -848,7 +787,6 @@ router.get('/stats', async (req, res) => {
     const weekLabels = Object.keys(weeks).sort().slice(-12);
     const weekValues = weekLabels.map((w) => weeks[w] || 0);
 
-    // Commits per account
     const accountCommits = {};
     for (const c of commitData) {
       const email = c.email || 'unknown';
@@ -858,7 +796,6 @@ router.get('/stats', async (req, res) => {
     const accountLabels = Object.keys(accountCommits);
     const accountValues = accountLabels.map((a) => accountCommits[a]);
 
-    // Meest actieve repo
     repoCommitCounts.sort((a, b) => b.count - a.count);
     const mostActiveRepo = repoCommitCounts.length > 0 ? repoCommitCounts[0].name : '-';
 
