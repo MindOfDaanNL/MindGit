@@ -2,7 +2,7 @@
 
 # <img alt="MindGit" src="https://img.shields.io/badge/MindGit-Repository%20Manager-7C6CFF?style=for-the-badge&logo=git&logoColor=white&labelColor=0D0D1A" />
 
-### A self-hosted Git repository manager with multi-account GitHub support, live auto-sync and a slick web dashboard.
+### a self-hosted Git repository manager with multi-account GitHub support, live auto-sync and a slick web dashboard.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-7C6CFF?style=flat-square)](https://opensource.org/licenses/MIT)
 [![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org/)
