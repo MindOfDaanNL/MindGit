@@ -412,7 +412,7 @@ router.post('/repos/:id/resolve-conflict', isApiAuth, async (req, res) => {
       git(['commit', '-m', 'auto-sync: resolve'], repo.path);
     }
 
-    let mergeResult = git(['merge', '-s', 'recursive', '-X', strategy, '--no-edit', `origin/${branch}`], repo.path, 30000, { token });
+    let mergeResult = git(['merge', '--allow-unrelated-histories', '-s', 'recursive', '-X', strategy, '--no-edit', `origin/${branch}`], repo.path, 30000, { token });
 
     if (mergeResult === null) {
       const unmerged = git('diff --name-only --diff-filter=U', repo.path);
