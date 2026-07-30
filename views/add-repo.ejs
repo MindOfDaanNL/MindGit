@@ -1,0 +1,185 @@
+<% var page = 'add'; %>
+<%- include('partials/header', { title: t('page.add.title'), page: 'add' }) %>
+
+<div class="page-header">
+  <div>
+    <h1><%= t('page.add.title') %></h1>
+    <p class="page-description"><%= t('page.add.subtitle') %></p>
+  </div>
+</div>
+
+<div class="form-container" style="max-width:680px;">
+  <div class="form-card">
+    <h2><%= t('add.existingTitle') %></h2>
+    <p class="subtitle"><%= t('add.existingDesc') %></p>
+
+    <% if (accounts.length === 0) { %>
+      <div class="alert alert-danger" style="margin-bottom:16px;" id="noAccountAlert">
+        <span id="noAccountPrefix"></span> <a href="/repos/settings"><%= t('alert.noAccountsLink') %></a> <span id="noAccountSuffix"></span>
+      </div>
+    <% } %>
+
+    <form method="POST" action="/repos/add">
+      <%- (typeof csrfInput !== 'undefined' ? csrfInput : '') %>
+      <div class="form-group">
+        <label for="name"><%= t('field.name') %></label>
+        <input type="text" id="name" name="name" required autofocus placeholder="<%= t('placeholder.name') %>">
+        <span class="help-text"><%= t('field.nameHint') %></span>
+      </div>
+      <div class="form-group">
+        <label for="accountId"><%= t('field.account') %></label>
+        <select id="accountId" name="accountId" <%= accounts.length === 0 ? 'disabled' : '' %>>
+          <option value="" selected><%= t('field.accountAuto') %></option>
+          <% accounts.forEach(function(acc) { %>
+            <option value="<%= acc.id %>"><%= acc.label %> (@<%= acc.github_user %>)<%= acc.is_default ? ' [default]' : '' %></option>
+          <% }); %>
+        </select>
+        <span class="help-text"><%= t('field.accountAutoHint') %></span>
+      </div>
+      <div class="form-group">
+        <label for="groupName"><%= t('field.group') %></label>
+        <input type="text" id="groupName" name="groupName" placeholder="<%= t('placeholder.group') %>">
+        <span class="help-text"><%= t('field.groupHint') %></span>
+      </div>
+      <div class="form-group">
+        <label for="localPath"><%= t('field.localPath') %></label>
+        <input type="text" id="localPath" name="localPath" required placeholder="<%= t('placeholder.localPath') %>" autocomplete="off">
+        <span class="help-text"><%= t('field.localPathHint') %></span>
+        <div class="folder-browser" id="folderBrowser">
+          <div class="fb-breadcrumbs" id="fbBreadcrumbs"></div>
+          <div class="fb-list" id="fbList">
+            <div class="fb-loading"><%= t('loader.loading') %></div>
+          </div>
+          <div class="fb-selected-path" id="fbSelectedPath" style="display:none">
+            <span>&#128193;</span>
+            <span id="fbSelectedText"></span>
+            <button type="button" class="fb-select-btn" onclick="selectFolder()"><%= t('button.select') %></button>
+          </div>
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="remote"><%= t('field.remote') %></label>
+        <input type="text" id="remote" name="remote" placeholder="<%= t('placeholder.remote') %>">
+        <span class="help-text"><%= t('field.remoteHint') %></span>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-success"><%= t('button.add') %></button>
+        <a href="/repos" class="btn btn-secondary"><%= t('button.cancel') %></a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+(function() {
+  var prefix = document.getElementById('noAccountPrefix');
+  var suffix = document.getElementById('noAccountSuffix');
+  if (prefix && suffix) {
+    var raw = "<%= t('alert.noAccounts') %>";
+    var parts = raw.split('{link}');
+    prefix.textContent = parts[0] || '';
+    suffix.textContent = parts.length > 1 ? parts[1] : '';
+  }
+})();
+
+var currentPath = '<%= typeof browseRoot !== "undefined" && browseRoot ? browseRoot : "/home" %>';
+var selectedFolder = null;
+
+function L(key) { return (window.I18N && window.I18N[key]) || key; }
+
+function buildBreadcrumbs(fullPath) {
+  if (!fullPath || fullPath === '/') {
+    return '<a href="#" onclick="navigateTo(\'/\')">/</a>';
+  }
+  var parts = fullPath.split('/').filter(Boolean);
+  var html = '<a href="#" onclick="navigateTo(\'/\')">/</a>';
+  var built = '';
+  for (var i = 0; i < parts.length; i++) {
+    built += '/' + parts[i];
+    if (i === parts.length - 1) {
+      html += '<span class="fb-sep">/</span><span class="fb-current">' + parts[i] + '</span>';
+    } else {
+      html += '<span class="fb-sep">/</span><a href="#" onclick="navigateTo(\'' + built.replace(/'/g, "\\'") + '\')">' + parts[i] + '</a>';
+    }
+  }
+  return html;
+}
+
+async function navigateTo(dirPath) {
+  currentPath = dirPath;
+  document.getElementById('fbBreadcrumbs').innerHTML = buildBreadcrumbs(dirPath);
+  document.getElementById('fbList').innerHTML = '<div class="fb-loading">' + L('loaderLoading') + '</div>';
+  document.getElementById('fbSelectedPath').style.display = 'none';
+  selectedFolder = null;
+
+  try {
+    var res = await fetch('/repos/browse?path=' + encodeURIComponent(dirPath));
+    var data = await res.json();
+    renderEntries(data);
+  } catch (e) {
+    document.getElementById('fbList').innerHTML = '<div class="fb-loading">' + L('loaderError') + '</div>';
+  }
+}
+
+function renderEntries(data) {
+  var list = document.getElementById('fbList');
+  if (data.error) {
+    list.innerHTML = '<div class="fb-loading">' + data.error + '</div>';
+    return;
+  }
+  if (data.entries.length === 0) {
+    list.innerHTML = '<div class="fb-loading">' + L('loaderEmpty') + '</div>';
+    return;
+  }
+
+  var html = '';
+  if (data.parent !== null && data.parent !== data.path) {
+    html += '<div class="fb-entry" onclick="navigateTo(\'' + data.parent.replace(/'/g, "\\'") + '\')">';
+    html += '<span class="fb-icon">&#8617;</span>';
+    html += '<span class="fb-name" style="color:var(--text-muted)">' + L('loaderBack') + '</span>';
+    html += '</div>';
+  }
+
+  for (var i = 0; i < data.entries.length; i++) {
+    var e = data.entries[i];
+    if (e.type === 'dir') {
+      html += '<div class="fb-entry' + (selectedFolder === e.path ? ' selected' : '') + '" onclick="openFolder(\'' + e.path.replace(/'/g, "\\'") + '\')" ondblclick="navigateTo(\'' + e.path.replace(/'/g, "\\'") + '\')" data-path="' + e.path.replace(/'/g, "\\'") + '">';
+      html += '<span class="fb-icon">&#128193;</span>';
+      html += '<span class="fb-name">' + escapeHtml(e.name) + '/</span>';
+      if (e.hasGit) html += '<span class="fb-tag git-tag">GIT</span>';
+      html += '</div>';
+    } else {
+      html += '<div class="fb-entry" style="opacity:0.5">';
+      html += '<span class="fb-icon">&#128196;</span>';
+      html += '<span class="fb-name">' + escapeHtml(e.name) + '</span>';
+      html += '</div>';
+    }
+  }
+  list.innerHTML = html;
+}
+
+function openFolder(folderPath) {
+  selectedFolder = folderPath;
+  document.getElementById('fbSelectedPath').style.display = 'flex';
+  document.getElementById('fbSelectedText').textContent = folderPath;
+  document.getElementById('localPath').value = folderPath;
+
+  var entries = document.querySelectorAll('.fb-entry');
+  for (var i = 0; i < entries.length; i++) {
+    entries[i].classList.toggle('selected', entries[i].dataset.path === folderPath);
+  }
+}
+
+function selectFolder() {
+  if (selectedFolder) {
+    document.getElementById('localPath').value = selectedFolder;
+  }
+}
+
+function escapeHtml(text) {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+navigateTo(currentPath);
+</script>
+<%- include('partials/footer') %>
