@@ -55,7 +55,7 @@ router.get('/', async (req, res) => {
 
     const enriched = await Promise.all(repos.map(async (r) => {
       const { token } = await getRepoToken(pool, r);
-      const st = await getRepoStatusAsync(r.path, token, { skipFetch: true });
+      const st = await getRepoStatusAsync(r.path, token);
       const account = r.account_id ? accountById.get(r.account_id) : null;
       return { ...r, ...st, account };
     }));
@@ -358,7 +358,7 @@ router.get('/status/:id', async (req, res) => {
   }
 });
 
-// Lightweight status refresh for the dashboard (skipFetch = geen netwerk fetches)
+// Status refresh for the dashboard (git fetch is throttled via GIT_FETCH_INTERVAL)
 router.get('/refresh', async (req, res) => {
   try {
     const repos = await pool.query('SELECT * FROM repos WHERE user_id = ? ORDER BY group_name, name', [req.session.user.id]);
@@ -367,7 +367,7 @@ router.get('/refresh', async (req, res) => {
 
     const enriched = await Promise.all(repos.map(async (r) => {
       const { token } = await getRepoToken(pool, r);
-      const st = await getRepoStatusAsync(r.path, token, { skipFetch: true });
+      const st = await getRepoStatusAsync(r.path, token);
       const account = r.account_id ? accountById.get(r.account_id) : null;
       return {
         id: r.id, name: r.name, path: r.path, remote: r.remote, group_name: r.group_name || '',
@@ -499,7 +499,7 @@ router.get('/watch', async (req, res) => {
     const repos = await pool.query('SELECT * FROM repos WHERE user_id = ? ORDER BY group_name, name', [req.session.user.id]);
     const enriched = await Promise.all(repos.map(async (r) => {
       const { token } = await getRepoToken(pool, r);
-      const st = await getRepoStatusAsync(r.path, token, { skipFetch: true });
+      const st = await getRepoStatusAsync(r.path, token);
       return { ...r, ...st };
     }));
     res.render('watch', { repos: enriched });
