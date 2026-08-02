@@ -433,7 +433,7 @@ function syncRepo(id) {
   btn.classList.add('btn-loading');
   async function run() {
     try {
-      var res = await fetch('/repos/sync/' + id, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ commitMessage: cmMsg.trim() || undefined }) });
+      var res = await fetch('/repos/sync/' + id, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: JSON.stringify({ commitMessage: cmMsg.trim() || undefined }) });
       var data = await res.json();
       if (data.ok) refreshStatuses();
       else alert(I18N.syncFailed + (data.reason || I18N.unknownError));

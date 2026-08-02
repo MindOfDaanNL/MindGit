@@ -203,6 +203,7 @@
 <script src="/socket.io/socket.io.js"></script>
 <script>
 var repoId = <%= repo.id %>;
+var csrfToken = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
 var socket = io();
 var autoSyncActive = false;
 
@@ -303,7 +304,7 @@ async function syncThisRepo() {
   try {
     var res = await fetch('/repos/sync/' + repoId, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
       body: JSON.stringify({ commitMessage: cmMsg || undefined }),
     });
     var result = await res.json();
