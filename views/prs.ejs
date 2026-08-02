@@ -51,7 +51,7 @@
         <div class="pr-actions">
           <a href="<%= pr.htmlUrl %>" target="_blank" rel="noopener" class="btn btn-secondary btn-sm"><%= t('pr.viewOnGitHub') %></a>
           <% if (!pr.draft) { %>
-            <button onclick="mergePR(<%= pr.repoId %>, <%= pr.number %>)" class="btn btn-success btn-sm"><%= t('pr.merge') %></button>
+            <button onclick="mergePR(<%= pr.repoId %>, <%= pr.number %>, this)" class="btn btn-success btn-sm"><%= t('pr.merge') %></button>
           <% } %>
         </div>
       </div>
@@ -60,8 +60,9 @@
 <% } %>
 
 <script>
-async function mergePR(repoId, number) {
-  var btn = event.target;
+async function mergePR(repoId, number, btn) {
+  var btn = btn || (typeof event !== 'undefined' ? event.target : null);
+  if (!btn) return;
   btn.disabled = true;
   btn.textContent = "<%= t('pr.merging') %>";
   btn.classList.add('btn-loading');
@@ -90,11 +91,13 @@ async function mergePR(repoId, number) {
 <style>
 .pr-grid { display: flex; flex-direction: column; gap: 12px; }
 .pr-card {
-  background: var(--bg-card); border: 1px solid var(--border);
+  background: var(--glass-bg); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius); padding: 20px 24px;
+  box-shadow: var(--glass-shadow);
   transition: all var(--transition);
 }
-.pr-card:hover { border-color: var(--border-light); box-shadow: var(--shadow); transform: translateY(-1px); }
+.pr-card:hover { border-color: var(--border-light); box-shadow: var(--shadow); background: var(--glass-bg-hover); transform: translateY(-1px); }
 .pr-header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .pr-number { font-family: 'JetBrains Mono', monospace; font-size: 13px; font-weight: 700; color: var(--accent); }
 .pr-title { font-size: 16px; font-weight: 600; margin-bottom: 6px; }

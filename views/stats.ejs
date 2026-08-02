@@ -59,13 +59,13 @@
   </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script src="/vendor/chart.umd.min.js"></script>
 <script>
-(function() {
+function initCharts() {
   var darkText = '#a0a0b0';
   var darkGrid = 'rgba(255,255,255,0.06)';
-  var accent = '#7c6cff';
-  var colors = ['#7c6cff', '#00e676', '#ffd600', '#ff9100', '#00e5ff', '#ff5252', '#ce93d8', '#4caf50'];
+  var accent = '#8b7cff';
+  var colors = ['#8b7cff', '#22e48a', '#ffd166', '#ff9f43', '#39d7ff', '#ff5f6d', '#ce93d8', '#4caf50'];
 
   // Week chart
   var weekCtx = document.getElementById('weekChart');
@@ -104,7 +104,7 @@
         labels: <%- accountLabels %>,
         datasets: [{
           data: <%- accountValues %>,
-          backgroundColor: colors.slice(0, <%- accountLabels.length %>),
+          backgroundColor: colors.slice(0, <%= accountLabelCount %>),
           borderWidth: 0,
         }]
       },
@@ -132,9 +132,9 @@
           label: '<%= t("stats.commits") %>',
           data: <%- repoValues %>,
           backgroundColor: [
-            '#7c6cff', '#00e676', '#ffd600', '#ff9100',
-            '#00e5ff', '#ff5252', '#ce93d8', '#4caf50',
-            '#ff9800', '#e040fb',
+            '#8b7cff', '#22e48a', '#ffd166', '#ff9f43',
+            '#39d7ff', '#ff5f6d', '#ce93d8', '#4caf50',
+            '#ff9800', '#a195ff',
           ],
           borderRadius: 4,
         }]
@@ -151,7 +151,16 @@
       }
     });
   }
-})();
+}
+
+if (typeof window.Chart !== 'undefined') {
+  initCharts();
+} else {
+  var fallbackScript = document.createElement('script');
+  fallbackScript.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js';
+  fallbackScript.onload = initCharts;
+  document.head.appendChild(fallbackScript);
+}
 </script>
 
 <% } %>
@@ -159,7 +168,8 @@
 <style>
 .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
 .chart-card {
-  background: var(--bg-card); border: 1px solid var(--border);
+  background: var(--glass-bg); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border); box-shadow: var(--glass-shadow);
   border-radius: var(--radius); padding: 22px;
 }
 .chart-title {

@@ -4,8 +4,8 @@
   "description": "Self-hosted Git repository manager with multi-account GitHub support",
   "start_url": "/repos",
   "display": "standalone",
-  "background_color": "#0a0a0f",
-  "theme_color": "#7c6cff",
+  "background_color": "#05050d",
+  "theme_color": "#8b7cff",
   "orientation": "any",
   "icons": [
     {

@@ -106,3 +106,13 @@ CREATE TABLE IF NOT EXISTS mindgit_sessions (
   PRIMARY KEY (session_id),
   KEY idx_expires (expires)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- API tokens voor de desktop/mobiele app (bearer tokens, gehasht opgeslagen)
+CREATE TABLE IF NOT EXISTS api_tokens (
+  token_hash CHAR(64) NOT NULL PRIMARY KEY,
+  user_id INT NOT NULL,
+  expires_at BIGINT NULL DEFAULT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_api_tokens_user (user_id),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

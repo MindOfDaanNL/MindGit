@@ -20,25 +20,35 @@ const { getUserGitHub, setUserGitHub, listAccountsMeta, addAccount, updateAccoun
 const { langList, isSupportedLang, DEFAULT_LANG } = require('../lib/i18n');
 const { apiRequest } = require('../lib/github-api');
 const { logSync } = require('../lib/db-helpers');
+const { GIT_TIMEOUT, GIT_LONG_TIMEOUT } = require('../lib/constants');
 
 const router = express.Router();
 
-// Token-gebaseerde auth voor desktop/mobiel (geen CORS/SameSite issues)
-const tokens = new Map(); // token → userId
+// Token-gebaseerde auth voor desktop/mobiel (geen CORS/SameSite issues).
+// Tokens worden gehashed (sha256) opgeslagen in de `api_tokens` tabel zodat
+// ze server-restarts overleven. Alleen de hash wordt opgeslagen, nooit het token zelf.
+const crypto = require('crypto');
 
-function generateToken() {
-  const crypto = require('crypto');
-  return crypto.randomBytes(32).toString('hex');
+function hashToken(token) {
+  return crypto.createHash('sha256').update(token).digest('hex');
 }
 
-function getTokenUser(req) {
+async function getTokenUser(req) {
   if (req.session?.user) return req.session.user;
   const auth = req.headers.authorization || '';
   const match = auth.match(/^Bearer\s+(.+)$/i);
-  if (match && tokens.has(match[1])) {
-    return tokens.get(match[1]);
+  if (!match) return null;
+  const hash = hashToken(match[1]);
+  try {
+    const now = Date.now();
+    const rows = await pool.query(
+      'SELECT u.id, u.username FROM api_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? AND (t.expires_at IS NULL OR t.expires_at > ?)',
+      [hash, now]
+    );
+    return rows && rows.length ? rows[0] : null;
+  } catch {
+    return null;
   }
-  return null;
 }
 
 function apiOk(data) {
@@ -49,13 +59,17 @@ function apiErr(message, code) {
   return { success: false, error: message, code: code || 'ERROR' };
 }
 
-const isApiAuth = (req, res, next) => {
-  const user = getTokenUser(req);
-  if (!user) {
-    return res.status(401).json(apiErr('Niet ingelogd.', 'UNAUTHORIZED'));
+const isApiAuth = async (req, res, next) => {
+  try {
+    const user = await getTokenUser(req);
+    if (!user) {
+      return res.status(401).json(apiErr('Niet ingelogd.', 'UNAUTHORIZED'));
+    }
+    req.sessionUser = user;
+    next();
+  } catch {
+    return res.status(500).json(apiErr('Auth mislukt.', 'SERVER_ERROR'));
   }
-  req.sessionUser = user;
-  next();
 };
 
 function defaultServerRepoRoot() {
@@ -88,19 +102,26 @@ router.post('/auth/login', async (req, res) => {
 
     req.session.user = { id: user.id, username: user.username };
     req.sessionUser = req.session.user;
-    const token = generateToken();
-    tokens.set(token, { id: user.id, username: user.username });
-    return res.json(apiOk({ id: user.id, username: user.username, token }));
+    const token = crypto.randomBytes(32).toString('hex');
+    const tokenTtlMs = parseInt(process.env.API_TOKEN_TTL_MS || '604800000', 10); // default 7 dagen
+    const expiresAt = tokenTtlMs > 0 ? Date.now() + tokenTtlMs : null;
+    await pool.query(
+      'INSERT INTO api_tokens (token_hash, user_id, expires_at) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE user_id = VALUES(user_id), expires_at = VALUES(expires_at)',
+      [hashToken(token), user.id, expiresAt]
+    );
+    return res.json(apiOk({ id: user.id, username: user.username, token, expires_at: expiresAt }));
   } catch (err) {
     console.error('API login error:', err);
     return res.status(500).json(apiErr('Inloggen mislukt.', 'SERVER_ERROR'));
   }
 });
 
-router.post('/auth/logout', isApiAuth, (req, res) => {
+router.post('/auth/logout', isApiAuth, async (req, res) => {
   const auth = req.headers.authorization || '';
   const match = auth.match(/^Bearer\s+(.+)$/i);
-  if (match) tokens.delete(match[1]);
+  if (match) {
+    try { await pool.query('DELETE FROM api_tokens WHERE token_hash = ?', [hashToken(match[1])]); } catch {}
+  }
 
   req.session.destroy(() => {
     res.clearCookie('connect.sid');
@@ -229,6 +250,7 @@ router.post('/repos', isApiAuth, async (req, res) => {
       const def = await getDefaultAccount(pool, req.sessionUser.id);
       if (def) account_id_for_repo = def.id;
     }
+    if (!account_id_for_repo) account_id_for_repo = null; // voorkom account_id=0 (FK-violatie)
 
     await pool.query(
       'INSERT INTO repos (user_id, account_id, name, path, remote, group_name) VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE name=VALUES(name), remote=VALUES(remote), group_name=VALUES(group_name), account_id=VALUES(account_id)',
@@ -320,7 +342,7 @@ router.post('/repos/create', isApiAuth, async (req, res) => {
     }
 
     const branch = getBranch(absolutePath);
-    git(['push', '-u', 'origin', branch], absolutePath, 30000, { token });
+    git(['push', '-u', 'origin', branch], absolutePath, GIT_LONG_TIMEOUT, { token });
 
     await pool.query(
       'INSERT INTO repos (user_id, account_id, name, path, remote, group_name) VALUES (?, ?, ?, ?, ?, ?)',
@@ -400,7 +422,7 @@ router.post('/repos/:id/resolve-conflict', isApiAuth, async (req, res) => {
     const { token } = await getRepoToken(pool, repo);
     const branch = getBranch(repo.path);
 
-    git('fetch origin', repo.path, 15000, { token });
+    git('fetch origin', repo.path, GIT_TIMEOUT, { token });
 
     if (strategy === 'abort') {
       git(['merge', '--abort'], repo.path);
@@ -412,7 +434,7 @@ router.post('/repos/:id/resolve-conflict', isApiAuth, async (req, res) => {
       git(['commit', '-m', 'auto-sync: resolve'], repo.path);
     }
 
-    let mergeResult = git(['merge', '--allow-unrelated-histories', '-s', 'recursive', '-X', strategy, '--no-edit', `origin/${branch}`], repo.path, 30000, { token });
+    let mergeResult = git(['merge', '--allow-unrelated-histories', '-s', 'recursive', '-X', strategy, '--no-edit', `origin/${branch}`], repo.path, GIT_LONG_TIMEOUT, { token });
 
     if (mergeResult === null) {
       const unmerged = git('diff --name-only --diff-filter=U', repo.path);
@@ -452,7 +474,7 @@ router.post('/repos/:id/resolve-conflict', isApiAuth, async (req, res) => {
       }
     }
 
-    const pushResult = git(['push', 'origin', branch], repo.path, 30000, { token });
+    const pushResult = git(['push', 'origin', branch], repo.path, GIT_LONG_TIMEOUT, { token });
     if (pushResult === null) {
       return res.status(400).json(apiErr('Push mislukt na conflict oplossing.', 'PUSH_FAILED'));
     }

@@ -23,8 +23,8 @@ const { seedSettingsFromEnv } = require('./lib/seed');
 const { getUserGitHub, getRepoToken } = require('./lib/settings');
 const MariaSessionStore = require('./lib/sessionStore');
 const { DEFAULT_LANG, makeT, clientStrings, isSupportedLang } = require('./lib/i18n');
-const { logSync } = require('./lib/db-helpers');
-const { AUTO_SYNC_INTERVAL, GIT_USER_EMAIL, GIT_USER_NAME } = require('./lib/constants');
+const { logSync, ensureApiTokenTable, cleanupApiTokens, cleanupOldSyncLogs } = require('./lib/db-helpers');
+const { AUTO_SYNC_INTERVAL } = require('./lib/constants');
 
 const corsMiddleware = require('cors')({
   origin: true,
@@ -53,12 +53,6 @@ const authLimiter = rateLimit({
   message: 'Te veel inlogpogingen, probeer later opnieuw.',
 });
 
-const syncLimiter = rateLimit({
-  windowMs: 1 * 60 * 1000,
-  max: 30,
-  message: 'Te veel sync requests, probeer later opnieuw.',
-});
-
 const app = express();
 const server = http.createServer(app);
 
@@ -74,6 +68,7 @@ if (!sessionSecret || sessionSecret.startsWith('verander-mij')) {
 }
 
 const SESSION_TTL = parseInt(process.env.SESSION_TTL_MS || '7200000', 10);
+const isProduction = String(process.env.NODE_ENV || '').toLowerCase() === 'production';
 
 const sessionStore = new MariaSessionStore({ ttl: Math.floor(SESSION_TTL / 1000) });
 
@@ -86,8 +81,8 @@ const sessionMiddleware = session({
   cookie: {
     maxAge: SESSION_TTL,
     httpOnly: true,
-    sameSite: 'lax',
-    secure: false,
+    sameSite: isProduction ? 'none' : 'lax',
+    secure: isProduction,
   },
 });
 
@@ -134,10 +129,44 @@ app.use(corsMiddleware);
 
 app.use(flash());
 
-// Webhook endpoint voor GitHub push events (geen CSRF nodig)
-app.post('/api/webhook/github', express.json({ limit: '1mb' }), async (req, res) => {
+const crypto = require('crypto');
+
+// Verifieer de GitHub webhook-handtekening (X-Hub-Signature-256) tegen het
+// geconfigureerde secret. Voorkomt dat onbevoegden een push-event kunnen
+// nabootsen en de server zomaar laten pullen/pushen.
+function verifyWebhookSignature(req) {
+  const secret = process.env.GITHUB_WEBHOOK_SECRET;
+  if (!secret) {
+    // Geen secret ingesteld => weiger op productie, laat door in dev met warning.
+    if (process.env.NODE_ENV === 'production') return false;
+    console.warn('[WEBHOOK] GITHUB_WEBHOOK_SECRET niet ingesteld; webhooks onbeveiligd (dev).');
+    return null; // null = "niet geconfigureerd" (dev: gewoon doorlaten)
+  }
+  const header = req.headers['x-hub-signature-256'] || req.headers['x-hub-signature'] || '';
+  const prefix = req.headers['x-hub-signature-256'] ? 'sha256=' : 'sha1=';
+  if (!header) return false;
+  const algo = req.headers['x-hub-signature-256'] ? 'sha256' : 'sha1';
+  const raw = Buffer.isBuffer(req.rawBody) ? req.rawBody : Buffer.from(JSON.stringify(req.body || {}), 'utf8');
+  const expected = crypto.createHmac(algo, secret).update(raw).digest('hex');
+  const supplied = header.replace(`^${prefix}`, '');
+  try {
+    const a = Buffer.from(expected, 'hex');
+    const b = Buffer.from(supplied, 'hex');
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  } catch {
+    return false;
+  }
+}
+
+// Webhook endpoint voor GitHub push events (geen CSRF nodig; wel signature)
+app.post('/api/webhook/github', express.json({ limit: '1mb', verify: (req, _res, buf) => { req.rawBody = buf; } }), async (req, res) => {
   const event = req.headers['x-github-event'];
   if (!event) return res.status(400).json({ error: 'Missing X-GitHub-Event header' });
+
+  const sigValid = verifyWebhookSignature(req);
+  if (sigValid === false) {
+    return res.status(401).json({ error: 'Invalid webhook signature' });
+  }
 
   if (event !== 'push') return res.status(200).json({ ok: true, ignored: event });
 
@@ -208,7 +237,7 @@ const isAuth = (req, res, next) => {
 };
 
 app.use('/', authRoutes);
-app.use('/repos', isAuth, syncLimiter, repoRoutes);
+app.use('/repos', isAuth, repoRoutes);
 
 app.get('/', isAuth, (req, res) => res.redirect('/dashboard'));
 app.get('/dashboard', isAuth, (req, res) => res.redirect('/repos'));
@@ -375,6 +404,26 @@ const PORT = parseInt(process.env.PORT || '3050', 10);
     setInterval(() => sessionStore.clearExpired(), 60 * 60 * 1000);
   } catch (e) {
     console.warn('Kon session store niet initialiseren:', e.message);
+  }
+
+  try {
+    await ensureApiTokenTable();
+  } catch (e) {
+    console.warn('Kon api_tokens tabel niet initialiseren:', e.message);
+  }
+
+  try {
+    await cleanupApiTokens();
+    setInterval(() => cleanupApiTokens(), 6 * 60 * 60 * 1000); // elke 6u
+  } catch (e) {
+    console.warn('Kon vervallen API tokens niet opruimen:', e.message);
+  }
+
+  try {
+    await cleanupOldSyncLogs();
+    setInterval(() => cleanupOldSyncLogs(), 24 * 60 * 60 * 1000); // dagelijks
+  } catch (e) {
+    console.warn('Kon oude sync_logs niet opruimen:', e.message);
   }
 
   server.listen(PORT, () => {

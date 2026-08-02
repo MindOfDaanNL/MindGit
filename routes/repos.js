@@ -35,8 +35,15 @@ const { langList, isSupportedLang, DEFAULT_LANG } = require('../lib/i18n');
 const { sendNotification } = require('../lib/notify');
 const { apiRequest } = require('../lib/github-api');
 const { logSync } = require('../lib/db-helpers');
+const { GIT_TIMEOUT, GIT_LONG_TIMEOUT } = require('../lib/constants');
 
 const router = express.Router();
+
+const syncLimiter = require('express-rate-limit')({
+  windowMs: 1 * 60 * 1000,
+  max: 30,
+  message: 'Te veel sync requests, probeer later opnieuw.',
+});
 
 // --- Routes ---------------------------------------------------------------
 
@@ -149,7 +156,7 @@ router.post('/create', async (req, res) => {
     }
 
     const branch = getBranch(absolutePath);
-    git(['push', '-u', 'origin', branch], absolutePath, 30000, { token });
+    git(['push', '-u', 'origin', branch], absolutePath, GIT_LONG_TIMEOUT, { token });
 
     await pool.query(
       'INSERT INTO repos (user_id, account_id, name, path, remote, group_name) VALUES (?, ?, ?, ?, ?, ?)',
@@ -211,6 +218,7 @@ router.post('/add', async (req, res) => {
       const def = await getDefaultAccount(pool, req.session.user.id);
       if (def) account_id_for_repo = def.id;
     }
+    if (!account_id_for_repo) account_id_for_repo = null; // voorkom account_id=0 (FK-violatie)
 
     if (remoteShort) {
       const existingRemote = git('remote get-url origin', absolutePath);
@@ -277,7 +285,7 @@ router.post('/edit/:id', async (req, res) => {
 
 router.get('/sync-all', (req, res) => res.redirect('/repos'));
 
-router.post('/sync-all', async (req, res) => {
+router.post('/sync-all', syncLimiter, async (req, res) => {
   try {
     const repos = await pool.query('SELECT * FROM repos WHERE user_id = ?', [req.session.user.id]);
     const io = req.app.get('io');
@@ -287,6 +295,13 @@ router.post('/sync-all', async (req, res) => {
     for (const repo of repos) {
       const { token } = await getRepoToken(pool, repo);
       const result = await syncRepo(repo, token, { io, log: logSync, commitMessage });
+      if (io) {
+        const st = getRepoStatus(repo.path, token);
+        const rd = getRepoData(repo.path);
+        io.to(`repo-${repo.id}`).emit('repo-update', {
+          id: repo.id, name: repo.name, path: repo.path, remote: repo.remote, status: st, gitData: rd,
+        });
+      }
       if (result.ok) { ok++; } else { fail++;
         await sendNotification(pool, repo.name, result.reason || 'unknown', `Sync mislukt: ${result.reason || 'onbekend'}`);
       }
@@ -300,7 +315,7 @@ router.post('/sync-all', async (req, res) => {
   }
 });
 
-router.post('/sync/:id', async (req, res) => {
+router.post('/sync/:id', syncLimiter, async (req, res) => {
   try {
     const [repo] = await pool.query('SELECT * FROM repos WHERE id = ? AND user_id = ?', [req.params.id, req.session.user.id]);
     if (!repo) return res.status(404).json({ error: 'Repo niet gevonden' });
@@ -309,6 +324,13 @@ router.post('/sync/:id', async (req, res) => {
     const io = req.app.get('io');
     const { commitMessage } = req.body;
     const result = await syncRepo(repo, token, { io, log: logSync, commitMessage });
+    if (io) {
+      const st = getRepoStatus(repo.path, token);
+      const rd = getRepoData(repo.path);
+      io.to(`repo-${repo.id}`).emit('repo-update', {
+        id: repo.id, name: repo.name, path: repo.path, remote: repo.remote, status: st, gitData: rd,
+      });
+    }
     if (!result.ok) {
       const reason = result.reason || 'unknown';
       await sendNotification(pool, repo.name, reason, `Sync mislukt: ${reason}`);
@@ -333,6 +355,30 @@ router.get('/status/:id', async (req, res) => {
     res.json({ ...repo, ...status, gitData: data });
   } catch (err) {
     res.status(500).json({ error: 'Status niet beschikbaar.' });
+  }
+});
+
+// Lightweight status refresh for the dashboard (skipFetch = geen netwerk fetches)
+router.get('/refresh', async (req, res) => {
+  try {
+    const repos = await pool.query('SELECT * FROM repos WHERE user_id = ? ORDER BY group_name, name', [req.session.user.id]);
+    const accounts = await listAccountsMeta(pool, req.session.user.id);
+    const accountById = new Map(accounts.map((a) => [a.id, a]));
+
+    const enriched = await Promise.all(repos.map(async (r) => {
+      const { token } = await getRepoToken(pool, r);
+      const st = await getRepoStatusAsync(r.path, token, { skipFetch: true });
+      const account = r.account_id ? accountById.get(r.account_id) : null;
+      return {
+        id: r.id, name: r.name, path: r.path, remote: r.remote, group_name: r.group_name || '',
+        account,
+        status: st.status, color: st.color, changes: st.changes, behindCount: st.behindCount,
+        aheadCount: st.aheadCount, branch: st.branch,
+      };
+    }));
+    res.json({ repos: enriched });
+  } catch (err) {
+    res.status(500).json({ error: 'Refresh mislukt.' });
   }
 });
 
@@ -383,8 +429,8 @@ router.get('/diff/:id', async (req, res) => {
     if (!file) return res.status(400).json({ error: 'Geen bestand opgegeven' });
 
     const { token } = await getRepoToken(pool, repo);
-    const diff = git(['diff', 'HEAD', '--', file], repo.path, 15000, { token })
-      || git(['diff', '--staged', '--', file], repo.path, 15000, { token })
+    const diff = git(['diff', 'HEAD', '--', file], repo.path, GIT_TIMEOUT, { token })
+      || git(['diff', '--staged', '--', file], repo.path, GIT_TIMEOUT, { token })
       || '';
     res.json({ file, diff });
   } catch (err) {
@@ -561,7 +607,7 @@ router.post('/settings', async (req, res) => {
 router.get('/browse', (req, res) => {
   let base = (req.query.path || BROWSE_ROOTS[0] || '/home').replace(/\/+$/, '') || '/';
 
-  try { base = path.resolve(base); } catch { base = BROWSE_ROOTS[0] || '/'; }
+  try { base = require('../lib/paths').safeResolve(base); } catch { base = BROWSE_ROOTS[0] || '/'; }
 
   if (!isWithinRoots(base, BROWSE_ROOTS)) {
     return res.status(403).json({
@@ -802,15 +848,18 @@ router.get('/stats', async (req, res) => {
     const totalCommits = commitData.length;
     const totalSyncs = Object.values(syncCounts).reduce((a, b) => a + b, 0);
 
+    const jsSafeJson = (value) => JSON.stringify(value).replace(/</g, '\\u003c');
+
     res.render('stats', {
       repos,
       accounts,
-      weekLabels: JSON.stringify(weekLabels),
-      weekValues: JSON.stringify(weekValues),
-      accountLabels: JSON.stringify(accountLabels),
-      accountValues: JSON.stringify(accountValues),
-      repoLabels: JSON.stringify(repoCommitCounts.map((r) => r.name)),
-      repoValues: JSON.stringify(repoCommitCounts.map((r) => r.count)),
+      weekLabels: jsSafeJson(weekLabels),
+      weekValues: jsSafeJson(weekValues),
+      accountLabels: jsSafeJson(accountLabels),
+      accountValues: jsSafeJson(accountValues),
+      repoLabels: jsSafeJson(repoCommitCounts.map((r) => r.name)),
+      repoValues: jsSafeJson(repoCommitCounts.map((r) => r.count)),
+      accountLabelCount: accountLabels.length,
       totalCommits,
       totalSyncs,
       mostActiveRepo,

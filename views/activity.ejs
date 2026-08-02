@@ -65,11 +65,12 @@
 .timeline-dot.sync { background: var(--accent); border-color: var(--accent); }
 .timeline-dot.merge { background: var(--orange); border-color: var(--orange); }
 .timeline-content {
-  background: var(--bg-card); border: 1px solid var(--border);
+  background: var(--glass-bg); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border); box-shadow: var(--glass-shadow);
   border-radius: var(--radius-sm); padding: 14px 18px;
   transition: all var(--transition);
 }
-.timeline-content:hover { border-color: var(--border-light); }
+.timeline-content:hover { border-color: var(--border-light); background: var(--glass-bg-hover); }
 .timeline-header { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; flex-wrap: wrap; }
 .timeline-type { font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; }
 .timeline-repo { font-size: 12px; font-weight: 600; color: var(--text-primary); }

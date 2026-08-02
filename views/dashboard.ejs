@@ -13,7 +13,7 @@
       <input type="text" name="commitMessage" placeholder="<%= t('repoView.commitMessagePlaceholder') %>" style="font-size:12px;padding:8px 10px;background:var(--bg-input);border:1px solid var(--border);border-radius:8px;color:var(--text);width:180px;">
       <button type="submit" class="btn btn-primary"><%= t('action.syncAll') %></button>
     </form>
-    <a href="/repos/watch" class="btn btn-primary" style="background:linear-gradient(135deg,#7c6cff,#e040fb);"><%= t('action.watch') %></a>
+    <a href="/repos/watch" class="btn btn-primary" style="background:linear-gradient(135deg,#8b7cff,#2fd6ff);"><%= t('action.watch') %></a>
   </div>
 </div>
 
@@ -24,20 +24,20 @@
 <div class="stats-grid">
   <div class="stat-card">
     <div class="stat-label"><%= t('stats.total') %></div>
-    <div class="stat-value" style="color: var(--accent);"><%= repos.length %></div>
+    <div class="stat-value" style="color: var(--accent);" id="statTotal"><%= repos.length %></div>
   </div>
   <div class="stat-card">
     <div class="stat-label"><%= t('stats.upToDate') %></div>
-    <div class="stat-value" style="color: var(--green);"><%= clean %></div>
+    <div class="stat-value" style="color: var(--green);" id="statClean"><%= clean %></div>
   </div>
   <div class="stat-card">
     <div class="stat-label"><%= t('stats.actionNeeded') %></div>
-    <div class="stat-value" style="color: var(--orange);"><%= pending %></div>
+    <div class="stat-value" style="color: var(--orange);" id="statPending"><%= pending %></div>
   </div>
   <% if (offline > 0) { %>
   <div class="stat-card">
     <div class="stat-label"><%= t('stats.notLinked') %></div>
-    <div class="stat-value" style="color: var(--red);"><%= offline %></div>
+    <div class="stat-value" style="color: var(--red);" id="statOffline"><%= offline %></div>
   </div>
   <% } %>
 </div>
@@ -47,73 +47,382 @@
   <input type="text" id="repoSearch" placeholder="<%= t('search.placeholder') %>" autocomplete="off">
 </div>
 
-<div class="repo-grid" id="repoGrid">
-  <% if (repos.length === 0) { %>
-    <div class="empty-state">
-      <div class="empty-icon">&#128194;</div>
-      <h3><%= t('empty.title') %></h3>
-      <p><%= t('empty.desc') %></p>
-      <a href="/repos/create" class="btn btn-success"><%= t('empty.cta') %></a>
-    </div>
-  <% } %>
+<%
+  var actionRepos = repos.filter(function(r){ return r.status !== 'clean'; });
+  var cleanRepos = repos.filter(function(r){ return r.status === 'clean'; });
+  var csrfInputHtml = (typeof csrfInput !== 'undefined' ? csrfInput : '');
 
-  <% repos.forEach(function(repo) {
-       var ringNum = '';
-       var ringArrow = '';
-       if (repo.status === 'clean') { ringNum = '&#10003;'; }
-       else if (repo.status === 'changes') { ringNum = repo.changes || '!'; }
-       else if (repo.status === 'both') { ringNum = repo.changes || '!'; ringArrow = '&#8595;'; }
-       else if (repo.status === 'behind') { ringNum = '&#8595;'; }
-       else if (repo.status === 'no-git') { ringNum = '!'; }
-  %>
-    <div class="repo-card status-<%= repo.color %>" data-search="<%= (repo.name + ' ' + (repo.group_name || '') + ' ' + (repo.remote || '') + ' ' + repo.color + ' ' + repo.status).toLowerCase() %>">
-      <span class="repo-status-pill <%= repo.color %>"><%= t('repoStatus.' + repo.color) %></span>
-      <% if (repo.status === 'clean') { %>
-        <div class="repo-status-dot green"></div>
-      <% } else { %>
-        <div class="repo-status-ring <%= repo.color %>">
-          <span class="ring-num"><%- ringNum %></span><% if (ringArrow) { %><span class="ring-arrow"><%- ringArrow %></span><% } %>
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function jsEscape(s) {
+    return String(s == null ? '' : s)
+      .replace(/\\/g, '\\\\')
+      .replace(/'/g, "\\'")
+      .replace(/"/g, '&quot;');
+  }
+
+  function renderRepoCard(repo) {
+    var ringNum = '';
+    var ringArrow = '';
+    if (repo.status === 'clean') { ringNum = '&#10003;'; }
+    else if (repo.status === 'changes' || repo.status === 'both') { ringNum = esc(repo.changes || '!'); }
+    else if (repo.status === 'behind') { ringNum = '&#8595;'; }
+    else if (repo.status === 'no-git') { ringNum = '!'; }
+    if (repo.status === 'both') { ringArrow = '&#8595;'; }
+
+    var searchData = (repo.name + ' ' + (repo.group_name || '') + ' ' + (repo.remote || '') + ' ' + repo.color + ' ' + repo.status).toLowerCase();
+
+    var statusPill = '<span class="repo-status-pill ' + esc(repo.color) + '">' + esc(t('repoStatus.' + repo.color)) + '</span>';
+    var statusIndicator = repo.status === 'clean'
+      ? '<div class="repo-status-dot green"></div>'
+      : '<div class="repo-status-ring ' + esc(repo.color) + '"><span class="ring-num">' + ringNum + '</span>' + (ringArrow ? '<span class="ring-arrow">' + ringArrow + '</span>' : '') + '</div>';
+
+    var h = '';
+    h += '<div class="repo-card status-' + esc(repo.color) + '" data-id="' + esc(repo.id) + '" data-search="' + esc(searchData) + '">';
+    h += statusPill;
+    h += statusIndicator;
+    h += '<div class="repo-info">';
+    h += '<h3><a href="/repos/view/' + esc(repo.id) + '">' + esc(repo.name) + '</a></h3>';
+    h += '<div class="repo-meta-line" title="' + esc(repo.path) + '"><span>&#128193; ' + esc(repo.path) + '</span></div>';
+    if (repo.remote) {
+      h += '<div class="repo-meta-line"><span style="color:var(--cyan)">&#128288; ' + esc(repo.remote) + '</span></div>';
+    }
+    h += '<div class="repo-meta-row">';
+    h += '<span class="repo-owner">' + (repo.account ? '@' + esc(repo.account.github_user) : '') + '</span>';
+    h += '<span class="repo-branch">' + (repo.branch ? '&#11166; ' + esc(repo.branch) : '') + '</span>';
+    h += '</div>';
+    h += '<div class="repo-bottom-row">';
+    h += '<div class="repo-badges-left">';
+    if (repo.changes > 0) {
+      h += '<span class="badge badge-yellow">&#9998; ' + esc(repo.changes) + ' ' + esc(t('repoView.changes')) + '</span>';
+    } else {
+      h += '<span class="badge badge-green">' + esc(t('repoView.upToDate')) + '</span>';
+    }
+    if (repo.behindCount > 0) { h += '<span class="badge badge-cyan">&#8595; ' + esc(repo.behindCount) + ' ' + esc(t('repoView.behind')) + '</span>'; }
+    if (repo.aheadCount > 0) { h += '<span class="badge badge-green">&#8593; ' + esc(repo.aheadCount) + ' ' + esc(t('repoView.ahead')) + '</span>'; }
+    h += '</div>';
+    h += '<div class="repo-actions">';
+    h += '<button id="syncBtn-' + esc(repo.id) + '" onclick="syncRepo(' + esc(repo.id) + ')" class="btn btn-primary btn-sm">' + esc(t('button.sync')) + '</button>';
+    h += '<a href="/repos/view/' + esc(repo.id) + '" class="btn btn-secondary btn-sm">' + esc(t('button.details')) + '</a>';
+    h += '<form method="POST" action="/repos/remove/' + esc(repo.id) + '" style="display:inline-flex" onsubmit="return confirm(I18N.deleteRepoConfirm.replace(\'{name}\', \'' + jsEscape(repo.name) + '\'))">';
+    h += csrfInputHtml;
+    h += '<button type="submit" class="btn btn-danger btn-sm" title="' + esc(t('button.delete')) + '">&#10005;</button>';
+    h += '</form>';
+    h += '</div>';
+    h += '</div>';
+    h += '</div>';
+    h += '</div>';
+    return h;
+  }
+%>
+
+<% if (repos.length === 0) { %>
+  <div class="empty-state">
+    <div class="empty-icon">&#128194;</div>
+    <h3><%= t('empty.title') %></h3>
+    <p><%= t('empty.desc') %></p>
+    <a href="/repos/create" class="btn btn-success"><%= t('empty.cta') %></a>
+  </div>
+<% } else { %>
+  <div id="repoSections">
+    <details class="repo-collapse" open data-default-open="true">
+      <summary class="repo-collapse-header">
+        <span class="repo-collapse-chevron">&#9656;</span>
+        <span class="repo-collapse-header-title"><%= t('dashboard.section.actionNeeded') %></span>
+        <span class="repo-collapse-count badge <%= actionRepos.length > 0 ? 'badge-orange' : 'badge-neutral' %>" id="actionCount"><%= actionRepos.length %></span>
+      </summary>
+      <div class="repo-collapse-body">
+        <div class="repo-grid" id="actionRepoGrid" <%= actionRepos.length === 0 ? 'style="display:none"' : '' %>>
+          <% actionRepos.forEach(function(repo){ %><%- renderRepoCard(repo) %><% }); %>
         </div>
-      <% } %>
-      <div class="repo-info">
-        <h3><a href="/repos/view/<%= repo.id %>"><%= repo.name %></a></h3>
-        <div class="repo-meta-line" title="<%= repo.path %>">
-          <span>&#128193; <%= repo.path %></span>
-        </div>
-        <% if (repo.remote) { %>
-          <div class="repo-meta-line">
-            <span style="color:var(--cyan)">&#128288; <%= repo.remote %></span>
-          </div>
-        <% } %>
-        <div class="repo-meta-row">
-          <span class="repo-owner"><% if (repo.account) { %>@<%= repo.account.github_user %><% } %></span>
-          <span class="repo-branch"><% if (repo.branch) { %>&#11166; <%= repo.branch %><% } %></span>
-        </div>
-        <div class="repo-bottom-row">
-          <div class="repo-badges-left">
-            <% if (repo.changes > 0) { %>
-              <span class="badge badge-yellow">&#9998; <%= repo.changes %> <%= t('repoView.changes') %></span>
-            <% } else { %>
-              <span class="badge badge-green"><%= t('repoView.upToDate') %></span>
-            <% } %>
-            <% if (repo.behindCount > 0) { %><span class="badge badge-cyan">&#8595; <%= repo.behindCount %> <%= t('repoView.behind') %></span><% } %>
-            <% if (repo.aheadCount > 0) { %><span class="badge badge-green">&#8593; <%= repo.aheadCount %> <%= t('repoView.ahead') %></span><% } %>
-          </div>
-          <div class="repo-actions">
-            <button id="syncBtn-<%= repo.id %>" onclick="syncRepo(<%= repo.id %>)" class="btn btn-primary btn-sm"><%= t('button.sync') %></button>
-            <a href="/repos/view/<%= repo.id %>" class="btn btn-secondary btn-sm"><%= t('button.details') %></a>
-            <form method="POST" action="/repos/remove/<%= repo.id %>" style="display:inline-flex" onsubmit="return confirm(I18N.deleteRepoConfirm.replace('{name}', '<%= repo.name.replace(/'/g, "\\'") %>'))">
-              <%- (typeof csrfInput !== 'undefined' ? csrfInput : '') %>
-              <button type="submit" class="btn btn-danger btn-sm" title="<%= t('button.delete') %>">&#10005;</button>
-            </form>
-          </div>
+        <div class="section-empty" id="actionEmpty" <%= actionRepos.length === 0 ? '' : 'style="display:none"' %>>
+          <%= t('dashboard.section.allUpToDate') %>
         </div>
       </div>
-    </div>
-  <% }); %>
-</div>
+    </details>
 
+    <details class="repo-collapse" data-default-open="false">
+      <summary class="repo-collapse-header">
+        <span class="repo-collapse-chevron">&#9656;</span>
+        <span class="repo-collapse-header-title"><%= t('dashboard.section.upToDate') %></span>
+        <span class="repo-collapse-count badge badge-green" id="cleanCount"><%= cleanRepos.length %></span>
+      </summary>
+      <div class="repo-collapse-body">
+        <div class="repo-grid" id="cleanRepoGrid" <%= cleanRepos.length === 0 ? 'style="display:none"' : '' %>>
+          <% cleanRepos.forEach(function(repo){ %><%- renderRepoCard(repo) %><% }); %>
+        </div>
+        <div class="section-empty" id="cleanEmpty" <%= cleanRepos.length === 0 ? '' : 'style="display:none"' %>>
+          <%= t('dashboard.section.noUpToDate') %>
+        </div>
+      </div>
+    </details>
+  </div>
+<% } %>
+
+<script src="/socket.io/socket.io.js"></script>
 <script>
+var INITIAL_REPOS = <%- JSON.stringify(repos).replace(/</g, '\\u003c') %>;
+
+var T = {
+  status: {
+    green: "<%= t('repoStatus.green') %>",
+    yellow: "<%= t('repoStatus.yellow') %>",
+    orange: "<%= t('repoStatus.orange') %>",
+    cyan: "<%= t('repoStatus.cyan') %>",
+    red: "<%= t('repoStatus.red') %>",
+    gray: "<%= t('repoStatus.gray') %>"
+  },
+  changes: "<%= t('repoView.changes') %>",
+  upToDate: "<%= t('repoView.upToDate') %>",
+  behind: "<%= t('repoView.behind') %>",
+  ahead: "<%= t('repoView.ahead') %>",
+  sync: "<%= t('button.sync') %>",
+  details: "<%= t('button.details') %>",
+  del: "<%= t('button.delete') %>"
+};
+
+var repoDataMap = {};
+INITIAL_REPOS.forEach(function(r) { repoDataMap[r.id] = r; });
+
+var actionGrid = document.getElementById('actionRepoGrid');
+var cleanGrid = document.getElementById('cleanRepoGrid');
+var actionCount = document.getElementById('actionCount');
+var cleanCount = document.getElementById('cleanCount');
+var actionEmpty = document.getElementById('actionEmpty');
+var cleanEmpty = document.getElementById('cleanEmpty');
+var repoSearchInput = document.getElementById('repoSearch');
+var sections = Array.prototype.slice.call(document.querySelectorAll('.repo-collapse'));
+var csrfToken = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
+
+function esc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+function jsEscape(s) {
+  return String(s == null ? '' : s)
+    .replace(/\\/g, '\\\\')
+    .replace(/'/g, "\\'")
+    .replace(/"/g, '&quot;');
+}
+
+function renderRepoCard(repo) {
+  var color = repo.color || 'gray';
+  var status = repo.status || 'ok-no-remote';
+  var ringNum = '';
+  var ringArrow = '';
+  if (status === 'clean') { ringNum = '&#10003;'; }
+  else if (status === 'changes' || status === 'both') { ringNum = esc(repo.changes || '!'); }
+  else if (status === 'behind') { ringNum = '&#8595;'; }
+  else if (status === 'no-git') { ringNum = '!'; }
+  if (status === 'both') { ringArrow = '&#8595;'; }
+
+  var searchData = (repo.name + ' ' + (repo.group_name || '') + ' ' + (repo.remote || '') + ' ' + color + ' ' + status).toLowerCase();
+
+  var h = '';
+  h += '<div class="repo-card status-' + esc(color) + '" data-id="' + esc(repo.id) + '" data-search="' + esc(searchData) + '">';
+  h += '<span class="repo-status-pill ' + esc(color) + '">' + esc(T.status[color] || color) + '</span>';
+  if (status === 'clean') {
+    h += '<div class="repo-status-dot green"></div>';
+  } else {
+    h += '<div class="repo-status-ring ' + esc(color) + '"><span class="ring-num">' + ringNum + '</span>' + (ringArrow ? '<span class="ring-arrow">' + ringArrow + '</span>' : '') + '</div>';
+  }
+  h += '<div class="repo-info">';
+  h += '<h3><a href="/repos/view/' + esc(repo.id) + '">' + esc(repo.name) + '</a></h3>';
+  h += '<div class="repo-meta-line" title="' + esc(repo.path) + '"><span>&#128193; ' + esc(repo.path) + '</span></div>';
+  if (repo.remote) {
+    h += '<div class="repo-meta-line"><span style="color:var(--cyan)">&#128288; ' + esc(repo.remote) + '</span></div>';
+  }
+  h += '<div class="repo-meta-row">';
+  h += '<span class="repo-owner">' + (repo.account ? '@' + esc(repo.account.github_user) : '') + '</span>';
+  h += '<span class="repo-branch">' + (repo.branch ? '&#11166; ' + esc(repo.branch) : '') + '</span>';
+  h += '</div>';
+  h += '<div class="repo-bottom-row">';
+  h += '<div class="repo-badges-left">';
+  if (repo.changes > 0) {
+    h += '<span class="badge badge-yellow">&#9998; ' + esc(repo.changes) + ' ' + esc(T.changes) + '</span>';
+  } else {
+    h += '<span class="badge badge-green">' + esc(T.upToDate) + '</span>';
+  }
+  if (repo.behindCount > 0) { h += '<span class="badge badge-cyan">&#8595; ' + esc(repo.behindCount) + ' ' + esc(T.behind) + '</span>'; }
+  if (repo.aheadCount > 0) { h += '<span class="badge badge-green">&#8593; ' + esc(repo.aheadCount) + ' ' + esc(T.ahead) + '</span>'; }
+  h += '</div>';
+  h += '<div class="repo-actions">';
+  h += '<button id="syncBtn-' + esc(repo.id) + '" onclick="syncRepo(' + esc(repo.id) + ')" class="btn btn-primary btn-sm">' + esc(T.sync) + '</button>';
+  h += '<a href="/repos/view/' + esc(repo.id) + '" class="btn btn-secondary btn-sm">' + esc(T.details) + '</a>';
+  h += '<form method="POST" action="/repos/remove/' + esc(repo.id) + '" style="display:inline-flex" onsubmit="return confirm(I18N.deleteRepoConfirm.replace(\'{name}\', \'' + jsEscape(repo.name) + '\'))">';
+  h += '<input type="hidden" name="_csrf" value="' + esc(csrfToken) + '">';
+  h += '<button type="submit" class="btn btn-danger btn-sm" title="' + esc(T.del) + '">&#10005;</button>';
+  h += '</form>';
+  h += '</div>';
+  h += '</div>';
+  h += '</div>';
+  h += '</div>';
+  return h;
+}
+
+function setText(id, val) {
+  var el = document.getElementById(id);
+  if (el) el.textContent = val;
+}
+
+function updateCounts() {
+  var ids = Object.keys(repoDataMap);
+  var total = ids.length;
+  var clean = 0, offline = 0;
+  ids.forEach(function(id) {
+    var r = repoDataMap[id];
+    if (r.status === 'clean') clean++;
+    else if (r.status === 'no-git') offline++;
+  });
+  var pending = total - clean - offline;
+
+  setText('statTotal', total);
+  setText('statClean', clean);
+  setText('statPending', pending);
+  setText('statOffline', offline);
+
+  var aCount = actionGrid ? actionGrid.querySelectorAll('.repo-card').length : 0;
+  var cCount = cleanGrid ? cleanGrid.querySelectorAll('.repo-card').length : 0;
+  if (actionCount) {
+    actionCount.textContent = aCount;
+    actionCount.className = 'repo-collapse-count badge ' + (aCount > 0 ? 'badge-orange' : 'badge-neutral');
+  }
+  if (cleanCount) cleanCount.textContent = cCount;
+  if (actionGrid) actionGrid.style.display = aCount > 0 ? '' : 'none';
+  if (actionEmpty) actionEmpty.style.display = aCount > 0 ? 'none' : '';
+  if (cleanGrid) cleanGrid.style.display = cCount > 0 ? '' : 'none';
+  if (cleanEmpty) cleanEmpty.style.display = cCount > 0 ? 'none' : '';
+}
+
+function applySearchToCard(card) {
+  if (!card || !repoSearchInput) return;
+  var term = repoSearchInput.value.toLowerCase().trim();
+  var haystack = (card.dataset.search || '').toLowerCase();
+  card.style.display = (!term || haystack.indexOf(term) !== -1) ? '' : 'none';
+}
+
+function applySearch() {
+  var term = repoSearchInput ? repoSearchInput.value.toLowerCase().trim() : '';
+  var cards = document.querySelectorAll('.repo-card');
+  var any = false;
+  cards.forEach(function(card) {
+    var haystack = (card.dataset.search || '').toLowerCase();
+    var visible = !term || haystack.indexOf(term) !== -1;
+    card.style.display = visible ? '' : 'none';
+    if (visible) any = true;
+  });
+  sections.forEach(function(det) {
+    if (!term) return; // lege zoekterm: laat open/gesloten staat met rust
+    var hasVisible = Array.prototype.some.call(det.querySelectorAll('.repo-card'), function(c) { return c.style.display !== 'none'; });
+    det.open = hasVisible;
+  });
+  var empty = document.querySelector('.empty-state');
+  if (empty) empty.style.display = any ? 'none' : '';
+}
+
+function renderCard(repo) {
+  if (!actionGrid || !cleanGrid) return;
+  var targetGrid = repo.status === 'clean' ? cleanGrid : actionGrid;
+  var existing = document.querySelector('.repo-card[data-id="' + repo.id + '"]');
+  var wrapper = document.createElement('div');
+  wrapper.innerHTML = renderRepoCard(repo);
+  var newCard = wrapper.firstChild;
+
+  if (existing) {
+    if (existing.parentNode !== targetGrid) {
+      existing.parentNode.removeChild(existing);
+      targetGrid.appendChild(newCard);
+    } else {
+      existing.parentNode.replaceChild(newCard, existing);
+    }
+  } else {
+    targetGrid.appendChild(newCard);
+  }
+  applySearchToCard(newCard);
+  updateCounts();
+}
+
+function applyRepoUpdate(data) {
+  var prev = repoDataMap[data.id] || {};
+  var st = data.status || {};
+  var repo = {
+    id: data.id,
+    name: data.name !== undefined ? data.name : prev.name,
+    path: data.path !== undefined ? data.path : prev.path,
+    remote: data.remote !== undefined ? data.remote : prev.remote,
+    group_name: prev.group_name || '',
+    account: prev.account || null,
+    status: st.status || prev.status,
+    color: st.color || prev.color,
+    changes: st.changes != null ? st.changes : (prev.changes || 0),
+    behindCount: st.behindCount != null ? st.behindCount : (prev.behindCount || 0),
+    aheadCount: st.aheadCount != null ? st.aheadCount : (prev.aheadCount || 0),
+    branch: st.branch || prev.branch || '',
+  };
+  repoDataMap[data.id] = repo;
+  renderCard(repo);
+}
+
+function sameRepo(a, b) {
+  if (!a || !b) return false;
+  var accA = (a.account && a.account.github_user) || '';
+  var accB = (b.account && b.account.github_user) || '';
+  return a.id === b.id &&
+    a.name === b.name &&
+    a.path === b.path &&
+    a.remote === b.remote &&
+    a.group_name === b.group_name &&
+    a.status === b.status &&
+    a.color === b.color &&
+    a.changes === b.changes &&
+    a.behindCount === b.behindCount &&
+    a.aheadCount === b.aheadCount &&
+    a.branch === b.branch &&
+    accA === accB;
+}
+
+function applyRefresh(repos) {
+  var hasGrid = !!(actionGrid && cleanGrid);
+  if (hasGrid !== (repos.length > 0)) {
+    window.location.reload();
+    return;
+  }
+  if (!hasGrid) return;
+  var seen = {};
+  repos.forEach(function(r) {
+    seen[r.id] = true;
+    if (!sameRepo(repoDataMap[r.id], r)) {
+      repoDataMap[r.id] = r;
+      renderCard(r);
+    }
+  });
+  Object.keys(repoDataMap).forEach(function(id) {
+    if (!seen[id]) {
+      var el = document.querySelector('.repo-card[data-id="' + id + '"]');
+      if (el && el.parentNode) el.parentNode.removeChild(el);
+      delete repoDataMap[id];
+    }
+  });
+  updateCounts();
+}
+
+function refreshStatuses() {
+  fetch('/repos/refresh').then(function(r) { return r.json(); }).then(function(d) {
+    if (d && d.repos) applyRefresh(d.repos);
+  }).catch(function() {});
+}
+
 function syncRepo(id) {
   var btn = document.getElementById('syncBtn-' + id);
   var cmMsg = prompt("<%= t('repoView.commitMessageShort') %>");
@@ -126,7 +435,7 @@ function syncRepo(id) {
     try {
       var res = await fetch('/repos/sync/' + id, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ commitMessage: cmMsg.trim() || undefined }) });
       var data = await res.json();
-      if (data.ok) location.reload();
+      if (data.ok) refreshStatuses();
       else alert(I18N.syncFailed + (data.reason || I18N.unknownError));
     } catch (err) {
       alert(I18N.errorPrefix + err.message);
@@ -140,21 +449,21 @@ function syncRepo(id) {
 }
 
 (function() {
-  var search = document.getElementById('repoSearch');
-  if (!search) return;
-  search.addEventListener('input', function() {
-    var term = this.value.toLowerCase().trim();
-    var cards = document.querySelectorAll('.repo-card');
-    var any = false;
-    cards.forEach(function(card) {
-      var haystack = (card.dataset.search || '').toLowerCase();
-      var visible = !term || haystack.indexOf(term) !== -1;
-      card.style.display = visible ? '' : 'none';
-      if (visible) any = true;
+  if (repoSearchInput) repoSearchInput.addEventListener('input', applySearch);
+  applySearch();
+
+  var socket = io();
+  socket.on('connect', function() {
+    Object.keys(repoDataMap).forEach(function(id) {
+      socket.emit('join-repo', id);
     });
-    var empty = document.querySelector('.empty-state');
-    if (empty) empty.style.display = any ? 'none' : '';
+    refreshStatuses();
   });
+  socket.on('repo-update', function(data) {
+    applyRepoUpdate(data);
+  });
+
+  setInterval(refreshStatuses, 15000);
 })();
 </script>
 <%- include('partials/footer') %>

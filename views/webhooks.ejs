@@ -15,17 +15,12 @@
   <h2><%= t('webhook.urlLabel') %></h2>
   <p class="subtitle"><%= t('webhook.desc') %></p>
 
-  <div style="display:flex;gap:8px;align-items:center;margin-bottom:20px;">
-    <code id="webhookUrl" style="flex:1;padding:12px 16px;background:var(--bg-input);border:1px solid var(--border-light);border-radius:var(--radius-sm);font-size:13px;word-break:break-all;color:var(--accent);"><%= webhookUrl %></code>
+  <div class="webhook-url">
+    <code id="webhookUrl"><%= webhookUrl %></code>
     <button onclick="copyWebhookUrl()" class="btn btn-primary" id="copyBtn"><%= t('webhook.copy') %></button>
   </div>
 
-  <div style="background:var(--bg-tertiary);border:1px solid var(--border);border-radius:var(--radius-sm);padding:18px 22px;margin-bottom:20px;">
-    <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;color:var(--text-muted);margin-bottom:12px;"><%= t('webhook.settings') %></div>
-    <code style="font-size:12px;color:var(--cyan);"><%= webhookUrl %></code>
-  </div>
-
-  <h3 style="margin-bottom:12px;"><%= t('webhook.setupGuide') %></h3>
+  <h3 style="margin:28px 0 12px;"><%= t('webhook.setupGuide') %></h3>
   <ol style="padding-left:20px;color:var(--text-secondary);font-size:13px;line-height:2;">
     <li><%= t('webhook.guideStep1') %></li>
     <li><%= t('webhook.guideStep2') %></li>
@@ -45,7 +40,7 @@
       <span style="font-weight:600;font-size:13px;flex:1;"><%= repo.name %></span>
       <% if (repo.remote) { %>
         <span style="font-size:11px;color:var(--text-muted);font-family:'JetBrains Mono',monospace;"><%= repo.remote %></span>
-        <a href="https://github.com/<%= repo.remote %>/settings/hooks" target="_blank" rel="noopener" class="btn btn-secondary btn-sm"><%= t('webhook.setupGuide') %></a>
+        <a href="https://github.com/<%= repo.remote %>/settings/hooks" target="_blank" rel="noopener" class="btn btn-secondary btn-sm"><%= t('webhook.configure') %></a>
       <% } else { %>
         <span class="badge badge-neutral"><%= t('stats.noData') %></span>
       <% } %>

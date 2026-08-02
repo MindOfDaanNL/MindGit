@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="csrf-token" content="<%= typeof csrfToken !== 'undefined' ? csrfToken : '' %>">
-  <meta name="theme-color" content="#7c6cff">
+  <meta name="theme-color" content="#8b7cff">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="MindGit">
@@ -21,7 +21,7 @@
   <link rel="icon" href="/icons/logo.png" type="image/png">
   <link rel="apple-touch-icon" href="/icons/logo.png">
   <title><%= typeof title !== 'undefined' ? title + ' - ' : '' %>MindGit</title>
-  <link rel="stylesheet" href="/style.css?v=3">
+  <link rel="stylesheet" href="/style.css?v=4">
 </head>
 <body>
   <% var p = typeof page !== 'undefined' ? page : ''; %>
@@ -57,9 +57,12 @@
           <span class="nav-icon">&#8618;</span> <%= t('nav.addRepo') %>
         </a>
         <div class="nav-section"><%= t('nav.actions') %></div>
-        <a href="/repos/sync-all">
-          <span class="nav-icon">&#8635;</span> <%= t('nav.syncAll') %>
-        </a>
+        <form method="POST" action="/repos/sync-all" onsubmit="return window.I18N && window.I18N.syncAllConfirm ? confirm(window.I18N.syncAllConfirm) : true;">
+          <input type="hidden" name="_csrf" value="<%= typeof csrfToken !== 'undefined' ? csrfToken : '' %>">
+          <button type="submit" class="nav-action-btn">
+            <span class="nav-icon">&#8635;</span> <%= t('nav.syncAll') %>
+          </button>
+        </form>
         <a href="/repos/watch" class="<%= p === 'watch' ? 'active' : '' %>">
           <span class="nav-icon">&#128260;</span> <%= t('nav.autoSyncWatch') %>
         </a>
