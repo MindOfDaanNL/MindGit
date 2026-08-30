@@ -1,0 +1,265 @@
+<% var page = 'nodes'; %>
+<%- include('partials/header', { title: t('nodes.title') || 'Nodes', page: 'nodes' }) %>
+
+<div class="page-header">
+  <div>
+    <h1><%= t('nodes.title') || 'Nodes (Agents)' %></h1>
+    <p class="page-description"><%= t('nodes.subtitle') || 'Beheer agents die repositories lokaal synchroniseren op verschillende machines.' %></p>
+  </div>
+</div>
+
+<% if (nodeKey) { %>
+<div class="alert alert-success" style="margin-bottom: 20px;">
+  <strong>Nieuwe node aangemaakt!</strong> Node key: <code id="nodeKeyDisplay"><%= nodeKey %></code>
+  <button class="btn btn-secondary btn-sm" onclick="copyNodeKey()" style="margin-left:10px;"><%= t('webhook.copy') || 'Kopiëren' %></button>
+  <span id="copiedMsg" class="muted" style="margin-left:8px;display:none;">Gekopieerd!</span>
+</div>
+<% } %>
+
+<div class="form-container" style="max-width: 1000px;">
+  <div class="form-card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+      <h2><%= t('nodes.addNode') || 'Node toevoegen' %></h2>
+    </div>
+    <form method="POST" action="/repos/nodes/add">
+      <%- (typeof csrfInput !== 'undefined' ? csrfInput : '') %>
+      <div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+        <div class="form-group">
+          <label for="nodeName"><%= t('nodes.name') || 'Naam' %> *</label>
+          <input type="text" id="nodeName" name="name" required placeholder="<%= t('nodes.namePlaceholder') || 'bv. Windows PC, Productie Server' %>">
+          <span class="help-text"><%= t('nodes.nameHint') || 'Herkenbare naam voor deze machine.' %></span>
+        </div>
+        <div class="form-group">
+          <label for="nodePlatform"><%= t('nodes.platform') || 'Platform' %></label>
+          <select id="nodePlatform" name="platform">
+            <option value="windows"><%= t('nodes.platformWindows') || 'Windows' %></option>
+            <option value="linux"><%= t('nodes.platformLinux') || 'Linux' %></option>
+            <option value="macos"><%= t('nodes.platformMacOS') || 'macOS' %></option>
+            <option value="unknown" selected><%= t('nodes.platformUnknown') || 'Onbekend/Anders' %></option>
+          </select>
+        </div>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-success"><%= t('nodes.addNodeBtn') || 'Node toevoegen' %></button>
+      </div>
+    </form>
+  </div>
+
+  <% if (nodes.length === 0) { %>
+  <div class="empty-state" style="padding:40px 20px;text-align:center;">
+    <div class="empty-icon" style="font-size:48px;margin-bottom:16px;">&#128421;</div>
+    <h3><%= t('nodes.emptyTitle') || 'Geen nodes geconfigureerd' %></h3>
+    <p><%= t('nodes.emptyDesc') || 'Voeg hierboven je eerste node toe. Installeer daarna de agent op de doel-machine.' %></p>
+    <div style="margin-top:16px;padding:16px;background:var(--bg-card);border-radius:8px;border:1px solid var(--border);font-size:13px;text-align:left;">
+      <strong><%= t('nodes.quickStart') || 'Snelstart:' %></strong>
+      <ol style="margin:8px 0 0 20px;">
+        <li><%= t('nodes.step1') || 'Klik "Node toevoegen" en geef een naam (bijv. "Mijn Windows PC")' %></li>
+        <li><%= t('nodes.step2') || 'Kopieer de gegenereerde <strong>Node Key</strong>' %></li>
+        <li><%= t('nodes.step3') || 'Op de doel-machine: <code>curl -fsSL <url>/agent/scripts/install-linux.sh | bash -s -- --coordinator=http://jouw-server:3050 --node-key=JOUW_KEY</code>' %></li>
+        <li><%= t('nodes.step4') || 'Keer terug naar deze pagina en wijs repositories toe aan de node' %></li>
+      </ol>
+    </div>
+  </div>
+  <% } else { %>
+  <% nodes.forEach(function(node) { %>
+  <div class="form-card" style="margin-top:20px;">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px;flex-wrap:wrap;gap:12px;">
+      <div>
+        <h2 style="margin:0;display:flex;align-items:center;gap:10px;">
+          <%= node.name %>
+          <span class="badge <%= node.status === 'online' ? 'badge-green' : node.status === 'offline' ? 'badge-gray' : 'badge-orange' %>" style="font-size:11px;padding:2px 8px;">
+            <%= node.status === 'online' ? '🟢 Online' : node.status === 'offline' ? '⚫ Offline' : '🟡 Stale' %>
+          </span>
+        </h2>
+        <div style="margin-top:4px;font-size:13px;color:var(--text-muted);">
+          <span><%= t('nodes.platform') || 'Platform' %>: <strong><%= node.platform %></strong></span>
+          <% if (node.git_version) { %> | <span>Git: <strong><%= node.git_version %></strong></span> <% } %>
+          <% if (node.last_seen) { %> | <span><%= t('nodes.lastSeen') || 'Laatst gezien' %>: <strong><%= new Date(node.last_seen).toLocaleString() %></strong></span> <% } %>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-secondary btn-sm" onclick="toggleEditNode(<%= node.id %>)"><%= t('settings.edit') || 'Bewerken' %></button>
+        <form method="POST" action="/repos/nodes/<%= node.id %>/delete" style="display:inline" onsubmit="return confirm('<%= t('nodes.confirmDelete') || 'Node verwijderen? Toegewezen repositories worden losgekoppeld.' %>')">
+          <%- (typeof csrfInput !== 'undefined' ? csrfInput : '') %>
+          <button type="submit" class="btn btn-danger btn-sm">&#10005;</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="node-edit-form" id="edit-node-<%= node.id %>" style="display:none;padding:16px;background:var(--bg-card);border-radius:8px;margin-bottom:16px;">
+      <form method="POST" action="/repos/nodes/<%= node.id %>/edit">
+        <%- (typeof csrfInput !== 'undefined' ? csrfInput : '') %>
+        <div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <div class="form-group">
+            <label><%= t('nodes.name') || 'Naam' %></label>
+            <input type="text" name="name" value="<%= node.name %>" required>
+          </div>
+          <div class="form-group">
+            <label><%= t('nodes.platform') || 'Platform' %></label>
+            <select name="platform">
+              <option value="windows" <%= node.platform === 'windows' ? 'selected' : '' %>><%= t('nodes.platformWindows') || 'Windows' %></option>
+              <option value="linux" <%= node.platform === 'linux' ? 'selected' : '' %>><%= t('nodes.platformLinux') || 'Linux' %></option>
+              <option value="macos" <%= node.platform === 'macos' ? 'selected' : '' %>><%= t('nodes.platformMacOS') || 'macOS' %></option>
+              <option value="unknown" <%= node.platform === 'unknown' ? 'selected' : '' %>><%= t('nodes.platformUnknown') || 'Onbekend/Anders' %></option>
+            </select>
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary"><%= t('button.save') %></button>
+          <button type="button" class="btn btn-secondary" onclick="toggleEditNode(<%= node.id %>)"><%= t('button.cancel') %></button>
+        </div>
+      </form>
+    </div>
+
+    <hr style="border:0;border-top:1px solid var(--border);margin:16px 0;">
+
+    <h3 style="margin-bottom:12px;"><%= t('nodes.assignedRepos') || 'Toegewezen Repositories' %></h3>
+
+    <% if (node.repos && node.repos.length > 0) { %>
+    <div class="table-responsive">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th><%= t('nodes.repoName') || 'Repository' %></th>
+            <th><%= t('nodes.syncDirection') || 'Richting' %></th>
+            <th><%= t('nodes.autoSync') || 'Auto-sync' %></th>
+            <th><%= t('nodes.lastSynced') || 'Laatst gesynct' %></th>
+            <th><%= t('nodes.lastStatus') || 'Status' %></th>
+            <th><%= t('nodes.actions') || 'Acties' %></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% node.repos.forEach(function(nr) { %>
+          <tr>
+            <td>
+              <strong><%= nr.name %></strong>
+              <br><span class="muted" style="font-size:12px;"><%= nr.path %></span>
+            </td>
+            <td>
+              <select onchange="updateSyncDirection(<%= node.id %>, <%= nr.repo_id %>, this.value)" style="font-size:12px;padding:4px 8px;">
+                <option value="bidirectional" <%= nr.sync_direction === 'bidirectional' ? 'selected' : '' %>><%= t('nodes.syncBidirectional') || 'Bidirectioneel' %></option>
+                <option value="pull" <%= nr.sync_direction === 'pull' ? 'selected' : '' %>><%= t('nodes.syncPull') || 'Alleen pull' %></option>
+                <option value="push" <%= nr.sync_direction === 'push' ? 'selected' : '' %>><%= t('nodes.syncPush') || 'Alleen push' %></option>
+              </select>
+            </td>
+            <td>
+              <label class="checkbox-group" style="font-size:12px;">
+                <input type="checkbox" <%= nr.auto_sync ? 'checked' : '' %> onchange="toggleAutoSync(<%= node.id %>, <%= nr.repo_id %>, this.checked)">
+                <span><%= t('nodes.autoSyncEnabled') || 'Ingeschakeld' %></span>
+              </label>
+            </td>
+            <td class="muted" style="font-size:12px;">
+              <%= nr.last_synced ? new Date(nr.last_synced).toLocaleString() : t('nodes.never') || 'Nooit' %>
+            </td>
+            <td>
+              <% if (nr.last_status === 'success') { %><span class="badge badge-green"><%= t('nodes.statusSuccess') || 'Succes' %></span>
+              <% } else if (nr.last_status === 'failed') { %><span class="badge badge-red"><%= t('nodes.statusFailed') || 'Mislukt' %></span>
+              <% } else if (nr.last_status === 'conflict') { %><span class="badge badge-orange"><%= t('nodes.statusConflict') || 'Conflict' %></span>
+              <% } else { %><span class="badge badge-gray"><%= t('nodes.statusPending') || 'In wachtrij' %></span>
+              <% } %>
+            </td>
+            <td>
+              <button class="btn btn-primary btn-sm" onclick="syncNodeRepo(<%= node.id %>, <%= nr.repo_id %>)"><%= t('button.sync') || 'Sync' %></button>
+              <form method="POST" action="/repos/nodes/<%= node.id %>/unassign-repo/<%= nr.repo_id %>" style="display:inline" onsubmit="return confirm('<%= t('nodes.confirmUnassign') || 'Repository loskoppelen van deze node?' %>')">
+                <%- (typeof csrfInput !== 'undefined' ? csrfInput : '') %>
+                <button type="submit" class="btn btn-danger btn-sm" title="<%= t('nodes.unassign') || 'Loskoppelen' %>">&#128465;</button>
+              </form>
+            </td>
+          </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+    <% } else { %>
+    <p class="muted"><%= t('nodes.noAssignedRepos') || 'Geen repositories toegewezen aan deze node.' %></p>
+    <% } %>
+
+    <div style="margin-top:16px;padding:16px;background:var(--bg-card);border-radius:8px;border:1px solid var(--border);">
+      <h4 style="margin:0 0 12px 0;"><%= t('nodes.assignRepo') || 'Repository toewijzen' %></h4>
+      <form method="POST" action="/repos/nodes/<%= node.id %>/assign-repo" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;">
+        <%- (typeof csrfInput !== 'undefined' ? csrfInput : '') %>
+        <div class="form-group" style="flex:1;min-width:250px;margin:0;">
+          <label><%= t('nodes.selectRepo') || 'Repository' %> *</label>
+          <select name="repoId" required>
+            <option value=""><%= t('nodes.selectRepoPlaceholder') || '-- Kies een repository --' %></option>
+            <% repos.forEach(function(repo) { %>
+              <% var assigned = node.repos && node.repos.some(nr => nr.repo_id === repo.id); %>
+              <option value="<%= repo.id %>" <%= assigned ? 'disabled' : '' %>>
+                <%= repo.name %> (<%= repo.remote || 'geen remote' %>) <%= repo.group_name ? '[' + repo.group_name + ']' : '' %> <%= assigned ? '— ' + t('nodes.alreadyAssigned') || 'al toegewezen' : '' %>
+              </option>
+            <% }); %>
+          </select>
+        </div>
+        <div class="form-group" style="min-width:180px;margin:0;">
+          <label><%= t('nodes.syncDirection') || 'Richting' %></label>
+          <select name="syncDirection">
+            <option value="bidirectional"><%= t('nodes.syncBidirectional') || 'Bidirectioneel' %></option>
+            <option value="pull"><%= t('nodes.syncPull') || 'Alleen pull' %></option>
+            <option value="push"><%= t('nodes.syncPush') || 'Alleen push' %></option>
+          </select>
+        </div>
+        <div class="form-group" style="margin:0;">
+          <label class="checkbox-group">
+            <input type="checkbox" name="autoSync">
+            <span><%= t('nodes.autoSync') || 'Auto-sync' %></span>
+          </label>
+        </div>
+        <button type="submit" class="btn btn-success"><%= t('nodes.assignBtn') || 'Toewijzen' %></button>
+      </form>
+    </div>
+  </div>
+  <% }); %>
+  <% } %>
+</div>
+
+<script>
+function toggleEditNode(id) {
+  var el = document.getElementById('edit-node-' + id);
+  if (el) el.style.display = el.style.display === 'none' ? 'block' : 'none';
+}
+
+function copyNodeKey() {
+  var el = document.getElementById('nodeKeyDisplay');
+  var msg = document.getElementById('copiedMsg');
+  if (el) {
+    navigator.clipboard.writeText(el.textContent).then(function() {
+      if (msg) { msg.style.display = 'inline'; setTimeout(function() { msg.style.display = 'none'; }, 2000); }
+    });
+  }
+}
+
+function updateSyncDirection(nodeId, repoId, direction) {
+  fetch('/api/nodes/' + nodeId + '/assign-repo', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ repoId: repoId, syncDirection: direction })
+  }).catch(function() {});
+}
+
+function toggleAutoSync(nodeId, repoId, enabled) {
+  fetch('/api/nodes/' + nodeId + '/assign-repo', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ repoId: repoId, autoSync: enabled })
+  }).catch(function() {});
+}
+
+function syncNodeRepo(nodeId, repoId) {
+  var btn = event.target;
+  btn.disabled = true;
+  btn.textContent = '...';
+  fetch('/repos/nodes/' + nodeId + '/sync-repo/' + repoId, { method: 'POST' })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      btn.disabled = false;
+      btn.textContent = '<%= t('button.sync') || 'Sync' %>';
+      if (data.ok) location.reload();
+    })
+    .catch(function() {
+      btn.disabled = false;
+      btn.textContent = '<%= t('button.sync') || 'Sync' %>';
+    });
+}
+</script>
+
+<%- include('partials/footer') %>

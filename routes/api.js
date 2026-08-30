@@ -594,4 +594,231 @@ router.post('/accounts/:id/default', isApiAuth, async (req, res) => {
   }
 });
 
+// --- Nodes (Agent Management) -------------------------------------------
+
+const {
+  hashNodeKey,
+  generateNodeKey,
+  createNode,
+  listNodes,
+  getNode,
+  updateNode,
+  deleteNode,
+  assignRepoToNode,
+  unassignRepoFromNode,
+  getNodeRepos,
+  getRepoNodes,
+  getUserNodeAssignments,
+  getNodeTokenForRepo,
+  queueSyncTask,
+} = require('../lib/node');
+
+const { scheduleSyncForNodeRepo, scheduleSyncForAllNodes } = require('../lib/sync-orchestrator');
+
+// Node auth middleware (for agent connections)
+async function authenticateNode(req, res, next) {
+  const nodeKey = req.headers['x-node-key'];
+  if (!nodeKey) {
+    return res.status(401).json(apiErr('Node key required', 'UNAUTHORIZED'));
+  }
+  const nodeKeyHash = hashNodeKey(nodeKey);
+  const node = await getNodeByKeyHash(pool, nodeKeyHash);
+  if (!node) {
+    return res.status(401).json(apiErr('Invalid node key', 'UNAUTHORIZED'));
+  }
+  req.node = node;
+  next();
+}
+
+// Get node by key hash (helper)
+async function getNodeByKeyHash(pool, nodeKeyHash) {
+  const [node] = await pool.query(
+    `SELECT id, user_id, name, platform, git_version, capabilities, last_seen, status
+     FROM nodes WHERE node_key_hash = ?`,
+    [nodeKeyHash]
+  );
+  return node || null;
+}
+
+router.get('/nodes', isApiAuth, async (req, res) => {
+  try {
+    const nodes = await listNodes(pool, req.sessionUser.id);
+    const nodesWithRepos = await Promise.all(nodes.map(async (n) => {
+      const repos = await getNodeRepos(pool, n.id);
+      return { ...n, repos: repos.map(r => ({ id: r.repo_id, name: r.name, sync_direction: r.sync_direction, auto_sync: r.auto_sync, last_synced: r.last_synced, last_status: r.last_status })) };
+    }));
+    res.json(apiOk(nodesWithRepos));
+  } catch (err) {
+    res.status(500).json(apiErr('Kan nodes niet ophalen.', 'SERVER_ERROR'));
+  }
+});
+
+router.post('/nodes', isApiAuth, async (req, res) => {
+  const { name, platform } = req.body;
+  if (!name) {
+    return res.status(400).json(apiErr('Node naam is verplicht.', 'MISSING_FIELDS'));
+  }
+  try {
+    const node = await createNode(pool, req.sessionUser.id, name, platform);
+    res.json(apiOk(node));
+  } catch (err) {
+    res.status(500).json(apiErr('Node aanmaken mislukt: ' + (err.message || ''), 'SERVER_ERROR'));
+  }
+});
+
+router.get('/nodes/:id', isApiAuth, async (req, res) => {
+  try {
+    const node = await getNode(pool, req.params.id, req.sessionUser.id);
+    if (!node) return res.status(404).json(apiErr('Node niet gevonden.', 'NOT_FOUND'));
+    const repos = await getNodeRepos(pool, node.id);
+    res.json(apiOk({ ...node, repos }));
+  } catch (err) {
+    res.status(500).json(apiErr('Kan node niet ophalen.', 'SERVER_ERROR'));
+  }
+});
+
+router.put('/nodes/:id', isApiAuth, async (req, res) => {
+  const { name, platform } = req.body;
+  try {
+    const node = await updateNode(pool, req.params.id, req.sessionUser.id, { name, platform });
+    if (!node) return res.status(404).json(apiErr('Node niet gevonden.', 'NOT_FOUND'));
+    res.json(apiOk(node));
+  } catch (err) {
+    res.status(500).json(apiErr('Node bijwerken mislukt.', 'SERVER_ERROR'));
+  }
+});
+
+router.delete('/nodes/:id', isApiAuth, async (req, res) => {
+  try {
+    const ok = await deleteNode(pool, req.params.id, req.sessionUser.id);
+    if (!ok) return res.status(404).json(apiErr('Node niet gevonden.', 'NOT_FOUND'));
+    res.json(apiOk(null));
+  } catch (err) {
+    res.status(500).json(apiErr('Node verwijderen mislukt.', 'SERVER_ERROR'));
+  }
+});
+
+router.post('/nodes/:id/assign-repo', isApiAuth, async (req, res) => {
+  const { repoId, syncDirection, autoSync } = req.body;
+  if (!repoId) {
+    return res.status(400).json(apiErr('Repo ID is verplicht.', 'MISSING_FIELDS'));
+  }
+  try {
+    const [repo] = await pool.query('SELECT * FROM repos WHERE id = ? AND user_id = ?', [repoId, req.sessionUser.id]);
+    if (!repo) return res.status(404).json(apiErr('Repository niet gevonden.', 'NOT_FOUND'));
+
+    const [node] = await pool.query('SELECT * FROM nodes WHERE id = ? AND user_id = ?', [req.params.id, req.sessionUser.id]);
+    if (!node) return res.status(404).json(apiErr('Node niet gevonden.', 'NOT_FOUND'));
+
+    await assignRepoToNode(pool, node.id, repo.id, syncDirection, autoSync);
+    res.json(apiOk({ nodeId: node.id, repoId: repo.id, syncDirection, autoSync }));
+  } catch (err) {
+    res.status(500).json(apiErr('Repo toewijzen mislukt.', 'SERVER_ERROR'));
+  }
+});
+
+router.delete('/nodes/:id/assign-repo/:repoId', isApiAuth, async (req, res) => {
+  try {
+    const [repo] = await pool.query('SELECT * FROM repos WHERE id = ? AND user_id = ?', [req.params.repoId, req.sessionUser.id]);
+    if (!repo) return res.status(404).json(apiErr('Repository niet gevonden.', 'NOT_FOUND'));
+
+    const [node] = await pool.query('SELECT * FROM nodes WHERE id = ? AND user_id = ?', [req.params.id, req.sessionUser.id]);
+    if (!node) return res.status(404).json(apiErr('Node niet gevonden.', 'NOT_FOUND'));
+
+    await unassignRepoFromNode(pool, node.id, repo.id);
+    res.json(apiOk(null));
+  } catch (err) {
+    res.status(500).json(apiErr('Repo toewijzing verwijderen mislukt.', 'SERVER_ERROR'));
+  }
+});
+
+router.get('/nodes/:id/repos', isApiAuth, async (req, res) => {
+  try {
+    const repos = await getNodeRepos(pool, req.params.id);
+    res.json(apiOk(repos));
+  } catch (err) {
+    res.status(500).json(apiErr('Kan node repos niet ophalen.', 'SERVER_ERROR'));
+  }
+});
+
+router.get('/repos/:id/nodes', isApiAuth, async (req, res) => {
+  try {
+    const nodes = await getRepoNodes(pool, req.params.id);
+    res.json(apiOk(nodes));
+  } catch (err) {
+    res.status(500).json(apiErr('Kan repo nodes niet ophalen.', 'SERVER_ERROR'));
+  }
+});
+
+router.post('/nodes/:id/sync', isApiAuth, async (req, res) => {
+  const { repoId, action, commitMessage } = req.body;
+  if (!repoId) {
+    return res.status(400).json(apiErr('Repo ID is verplicht.', 'MISSING_FIELDS'));
+  }
+  try {
+    const [repo] = await pool.query('SELECT * FROM repos WHERE id = ? AND user_id = ?', [repoId, req.sessionUser.id]);
+    if (!repo) return res.status(404).json(apiErr('Repository niet gevonden.', 'NOT_FOUND'));
+
+    const [node] = await pool.query('SELECT * FROM nodes WHERE id = ? AND user_id = ?', [req.params.id, req.sessionUser.id]);
+    if (!node) return res.status(404).json(apiErr('Node niet gevonden.', 'NOT_FOUND'));
+
+    await scheduleSyncForNodeRepo(node.id, repo.id, action || 'sync', commitMessage);
+    res.json(apiOk({ nodeId: node.id, repoId: repo.id, queued: true }));
+  } catch (err) {
+    res.status(500).json(apiErr('Sync inplannen mislukt.', 'SERVER_ERROR'));
+  }
+});
+
+router.post('/repos/:id/sync-all-nodes', isApiAuth, async (req, res) => {
+  const { action, commitMessage } = req.body;
+  try {
+    const [repo] = await pool.query('SELECT * FROM repos WHERE id = ? AND user_id = ?', [req.params.id, req.sessionUser.id]);
+    if (!repo) return res.status(404).json(apiErr('Repository niet gevonden.', 'NOT_FOUND'));
+
+    await scheduleSyncForAllNodes(repo.id, action || 'sync', commitMessage);
+    res.json(apiOk({ repoId: repo.id, queued: true }));
+  } catch (err) {
+    res.status(500).json(apiErr('Sync inplannen mislukt.', 'SERVER_ERROR'));
+  }
+});
+
+// Agent endpoint for node registration (called by agent on startup)
+router.post('/agent/register', authenticateNode, async (req, res) => {
+  try {
+    const { platform, gitVersion, capabilities } = req.body;
+    await updateNodeHeartbeat(pool, req.node.node_key_hash, platform, gitVersion, capabilities);
+    res.json(apiOk({ nodeId: req.node.id, registered: true }));
+  } catch (err) {
+    res.status(500).json(apiErr('Registratie mislukt.', 'SERVER_ERROR'));
+  }
+});
+
+// Agent heartbeat endpoint
+router.post('/agent/heartbeat', authenticateNode, async (req, res) => {
+  try {
+    const { platform, gitVersion, capabilities } = req.body;
+    await updateNodeHeartbeat(pool, req.node.node_key_hash, platform, gitVersion, capabilities);
+    res.json(apiOk({ ok: true }));
+  } catch (err) {
+    res.status(500).json(apiErr('Heartbeat mislukt.', 'SERVER_ERROR'));
+  }
+});
+
+// Helper function needed for agent auth
+async function updateNodeHeartbeat(pool, nodeKeyHash, platform, gitVersion, capabilities) {
+  const updateFields = {
+    last_seen: new Date(),
+    status: 'online'
+  };
+  if (platform) updateFields.platform = platform;
+  if (gitVersion) updateFields.git_version = gitVersion;
+  if (capabilities) updateFields.capabilities = JSON.stringify(capabilities);
+
+  const updates = Object.keys(updateFields).map(k => `${k} = ?`);
+  const values = Object.values(updateFields);
+  values.push(nodeKeyHash);
+
+  await pool.query(`UPDATE nodes SET ${updates.join(', ')} WHERE node_key_hash = ?`, values);
+}
+
 module.exports = router;

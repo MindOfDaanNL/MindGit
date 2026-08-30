@@ -83,3 +83,6 @@ test-results/
 
 # --- Mappen voor development ----------------------------------------------
 Dev/
+
+# --- Persoonlijke tutorials / notities ------------------------------------
+tutorial.md

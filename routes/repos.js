@@ -890,4 +890,148 @@ router.get('/settings/webhooks', async (req, res) => {
   }
 });
 
+// --- Nodes (Agent Management) ---------------------------------------------
+
+const {
+  createNode,
+  listNodes,
+  getNode,
+  updateNode,
+  deleteNode,
+  assignRepoToNode,
+  unassignRepoFromNode,
+  getNodeRepos,
+  getRepoNodes,
+  getUserNodeAssignments,
+} = require('../lib/node');
+
+const { scheduleSyncForNodeRepo, scheduleSyncForAllNodes } = require('../lib/sync-orchestrator');
+
+router.get('/nodes', async (req, res) => {
+  try {
+    const nodes = await listNodes(pool, req.session.user.id);
+    const accounts = await listAccountsMeta(pool, req.session.user.id);
+    const repos = await pool.query('SELECT * FROM repos WHERE user_id = ? ORDER BY group_name, name', [req.session.user.id]);
+
+    const nodesWithRepos = await Promise.all(nodes.map(async (n) => {
+      const nodeRepos = await getNodeRepos(pool, n.id);
+      return { ...n, repos: nodeRepos };
+    }));
+
+    res.render('nodes', { nodes: nodesWithRepos, accounts, repos, nodeKey: '' });
+  } catch (err) {
+    console.error('Nodes page error:', err);
+    res.render('nodes', { nodes: [], accounts: [], repos: [], nodeKey: '' });
+  }
+});
+
+router.post('/nodes/add', async (req, res) => {
+  const { name, platform } = req.body;
+  if (!name) {
+    req.flash('error', 'Node naam is verplicht.');
+    return res.redirect('/repos/nodes');
+  }
+  try {
+    const node = await createNode(pool, req.session.user.id, name, platform);
+    req.flash('success', `Node "${name}" aangemaakt. Node key: ${node.nodeKey}`);
+    res.redirect('/repos/nodes');
+  } catch (err) {
+    req.flash('error', 'Node aanmaken mislukt: ' + (err.message || 'onbekend'));
+    res.redirect('/repos/nodes');
+  }
+});
+
+router.post('/nodes/:id/edit', async (req, res) => {
+  const { name, platform } = req.body;
+  try {
+    await updateNode(pool, req.params.id, req.session.user.id, { name, platform });
+    req.flash('success', 'Node bijgewerkt.');
+  } catch (err) {
+    req.flash('error', 'Node bijwerken mislukt: ' + (err.message || 'onbekend'));
+  }
+  res.redirect('/repos/nodes');
+});
+
+router.post('/nodes/:id/delete', async (req, res) => {
+  try {
+    await deleteNode(pool, req.params.id, req.session.user.id);
+    req.flash('success', 'Node verwijderd.');
+  } catch (err) {
+    req.flash('error', 'Node verwijderen mislukt.');
+  }
+  res.redirect('/repos/nodes');
+});
+
+router.post('/nodes/:id/assign-repo', async (req, res) => {
+  const { repoId, syncDirection, autoSync } = req.body;
+  if (!repoId) {
+    req.flash('error', 'Repository is verplicht.');
+    return res.redirect('/repos/nodes');
+  }
+  try {
+    const [repo] = await pool.query('SELECT * FROM repos WHERE id = ? AND user_id = ?', [repoId, req.session.user.id]);
+    if (!repo) {
+      req.flash('error', 'Repository niet gevonden.');
+      return res.redirect('/repos/nodes');
+    }
+    const [node] = await pool.query('SELECT * FROM nodes WHERE id = ? AND user_id = ?', [req.params.id, req.session.user.id]);
+    if (!node) {
+      req.flash('error', 'Node niet gevonden.');
+      return res.redirect('/repos/nodes');
+    }
+    await assignRepoToNode(pool, node.id, repo.id, syncDirection, autoSync === 'on');
+    req.flash('success', `Repository "${repo.name}" toegewezen aan node "${node.name}".`);
+  } catch (err) {
+    req.flash('error', 'Toewijzing mislukt: ' + (err.message || 'onbekend'));
+  }
+  res.redirect('/repos/nodes');
+});
+
+router.post('/nodes/:id/unassign-repo/:repoId', async (req, res) => {
+  try {
+    const [repo] = await pool.query('SELECT * FROM repos WHERE id = ? AND user_id = ?', [req.params.repoId, req.session.user.id]);
+    if (!repo) {
+      req.flash('error', 'Repository niet gevonden.');
+      return res.redirect('/repos/nodes');
+    }
+    const [node] = await pool.query('SELECT * FROM nodes WHERE id = ? AND user_id = ?', [req.params.id, req.session.user.id]);
+    if (!node) {
+      req.flash('error', 'Node niet gevonden.');
+      return res.redirect('/repos/nodes');
+    }
+    await unassignRepoFromNode(pool, node.id, repo.id);
+    req.flash('success', `Repository "${repo.name}" losgekoppeld van node "${node.name}".`);
+  } catch (err) {
+    req.flash('error', 'Loskoppelen mislukt.');
+  }
+  res.redirect('/repos/nodes');
+});
+
+router.post('/nodes/:id/sync-repo/:repoId', async (req, res) => {
+  try {
+    const [repo] = await pool.query('SELECT * FROM repos WHERE id = ? AND user_id = ?', [req.params.repoId, req.session.user.id]);
+    if (!repo) return res.status(404).json({ error: 'Repo niet gevonden' });
+
+    const [node] = await pool.query('SELECT * FROM nodes WHERE id = ? AND user_id = ?', [req.params.id, req.session.user.id]);
+    if (!node) return res.status(404).json({ error: 'Node niet gevonden' });
+
+    await scheduleSyncForNodeRepo(node.id, repo.id, 'sync');
+    res.json({ ok: true, queued: true });
+  } catch (err) {
+    res.status(500).json({ error: 'Sync inplannen mislukt.' });
+  }
+});
+
+router.post('/repos/:id/sync-all-nodes', async (req, res) => {
+  try {
+    const [repo] = await pool.query('SELECT * FROM repos WHERE id = ? AND user_id = ?', [req.params.id, req.session.user.id]);
+    if (!repo) return res.status(404).json({ error: 'Repo niet gevonden' });
+
+    await scheduleSyncForAllNodes(repo.id, 'sync');
+    res.json({ ok: true, queued: true });
+  } catch (err) {
+    res.status(500).json({ error: 'Sync inplannen mislukt.' });
+  }
+});
+
 module.exports = router;

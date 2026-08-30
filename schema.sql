@@ -116,3 +116,57 @@ CREATE TABLE IF NOT EXISTS api_tokens (
   KEY idx_api_tokens_user (user_id),
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Nodes (agents) die repos lokaal beheren
+CREATE TABLE IF NOT EXISTS nodes (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  name VARCHAR(100) NOT NULL,
+  node_key_hash CHAR(64) NOT NULL UNIQUE,
+  platform ENUM('windows','linux','macos','unknown') DEFAULT 'unknown',
+  git_version VARCHAR(50) DEFAULT '',
+  capabilities JSON,
+  last_seen TIMESTAMP NULL,
+  status ENUM('online','offline','stale') DEFAULT 'offline',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  KEY idx_nodes_user (user_id),
+  KEY idx_nodes_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Welke repos op welke node gesynct moeten worden
+CREATE TABLE IF NOT EXISTS node_repos (
+  node_id INT NOT NULL,
+  repo_id INT NOT NULL,
+  sync_direction ENUM('pull','push','bidirectional') DEFAULT 'bidirectional',
+  auto_sync TINYINT(1) NOT NULL DEFAULT 0,
+  last_synced TIMESTAMP NULL,
+  last_status ENUM('success','failed','conflict','pending') DEFAULT 'pending',
+  last_error TEXT,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (node_id, repo_id),
+  FOREIGN KEY (node_id) REFERENCES nodes(id) ON DELETE CASCADE,
+  FOREIGN KEY (repo_id) REFERENCES repos(id) ON DELETE CASCADE,
+  KEY idx_node_repos_repo (repo_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Sync taken voor nodes (wachtrij)
+CREATE TABLE IF NOT EXISTS node_sync_queue (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  node_id INT NOT NULL,
+  repo_id INT NOT NULL,
+  action ENUM('sync','pull','push','fetch') DEFAULT 'sync',
+  commit_message VARCHAR(500),
+  priority INT NOT NULL DEFAULT 5,
+  status ENUM('queued','running','done','failed') DEFAULT 'queued',
+  result JSON,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  started_at TIMESTAMP NULL,
+  completed_at TIMESTAMP NULL,
+  FOREIGN KEY (node_id) REFERENCES nodes(id) ON DELETE CASCADE,
+  FOREIGN KEY (repo_id) REFERENCES repos(id) ON DELETE CASCADE,
+  KEY idx_queue_node_status (node_id, status),
+  KEY idx_queue_priority (priority, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

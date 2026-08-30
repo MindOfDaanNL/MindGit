@@ -5,7 +5,11 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test"
+    "test": "node --test",
+    "migrate:accounts": "node scripts/migrate-accounts.js",
+    "migrate:nodes": "node scripts/migrate-nodes.js",
+    "agent:install": "cd agent && npm ci --production",
+    "agent:package": "cd agent && npm pack"
   },
   "keywords": [],
   "author": "MindDevelopment",

@@ -25,6 +25,7 @@ const MariaSessionStore = require('./lib/sessionStore');
 const { DEFAULT_LANG, makeT, clientStrings, isSupportedLang } = require('./lib/i18n');
 const { logSync, ensureApiTokenTable, cleanupApiTokens, cleanupOldSyncLogs } = require('./lib/db-helpers');
 const { AUTO_SYNC_INTERVAL } = require('./lib/constants');
+const { setSocketIO, registerNodeSocket, handleAgentTaskResult, processQueue, triggerAutoSync } = require('./lib/sync-orchestrator');
 
 const corsMiddleware = require('cors')({
   origin: true,
@@ -103,6 +104,29 @@ const io = new Server(server, {
 io.use((socket, next) => {
   sessionMiddleware(socket.request, socket.request.res || {}, next);
 });
+
+// Agent Socket.IO namespace (geen session, auth via X-Node-Key header)
+const agentIo = io.of('/agent');
+agentIo.use((socket, next) => {
+  const nodeKey = socket.handshake.headers['x-node-key'];
+  if (!nodeKey) return next(new Error('Node key required'));
+  next();
+});
+
+agentIo.on('connection', (socket) => {
+  const nodeKey = socket.handshake.headers['x-node-key'];
+  registerNodeSocket(socket.handshake.query.nodeId || 'unknown', socket);
+
+  socket.on('agent_task_result', (data) => {
+    handleAgentTaskResult(data.nodeId, data.correlationId, data.result);
+  });
+
+  socket.on('disconnect', () => {
+    // Node disconnected
+  });
+});
+
+setSocketIO(io);
 
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
@@ -425,6 +449,16 @@ const PORT = parseInt(process.env.PORT || '3050', 10);
   } catch (e) {
     console.warn('Kon oude sync_logs niet opruimen:', e.message);
   }
+
+  // Sync queue processor voor nodes
+  setInterval(() => {
+    processQueue().catch(e => console.error('[SYNC QUEUE] Error:', e));
+  }, 5000);
+
+  // Auto-sync trigger voor nodes (elke 15 seconden)
+  setInterval(() => {
+    triggerAutoSync().catch(e => console.error('[AUTO SYNC NODES] Error:', e));
+  }, AUTO_SYNC_INTERVAL);
 
   server.listen(PORT, () => {
     console.log(`GitHub Manager draait op http://localhost:${PORT}`);
