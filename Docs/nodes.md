@@ -79,10 +79,19 @@ curl -fsSL http://JOUW-SERVER:3000/agent/scripts/install-linux.sh | bash -s -- \
   --node-key=JOUW_NODE_KEY
 ```
 
-> Windows: download het script `http://JOUW-SERVER:3000/agent/scripts/install-windows.bat`
-> en voer het uit vanuit de `agent\scripts`-map **als je de volledige map hebt**
-> (bijv. uit de GitHub-repo). Het script kopieert de agent, installeert dependencies
-> en maakt een `.env`-template aan.
+> **Windows:** download het script
+> `http://JOUW-SERVER:3000/agent/scripts/install-windows.bat` en voer het uit. Het
+> werkt in twee situaties:
+> - **Alleen het script** (bijv. gedownload in je Downloads-map): je geeft de
+>   server-URL mee en het script downloadt het agent-pakket zelf:
+>   `install-windows.bat --coordinator=http://JOUW-SERVER:3000 --node-key=JOUW_NODE_KEY`
+> - **Vanuit de volledige agent-map** (bijv. uit de GitHub-repo, `agent\scripts\`
+>   map): het script kopieert de agent, installeert dependencies en maakt een
+>   `.env`-template aan.
+>
+> Het script vraagt daarna of je een Windows-service (via nssm), een geplande taak
+> bij aanmelding of alleen handmatig starten wilt. Optionele opties: `--system`
+> (installeren in `Program Files`, vereist Administrator), `--dir=PATH`.
 
 ---
 
@@ -148,8 +157,9 @@ Je zou dit moeten zien:
 
 Wil je dat de agent automatisch blijft draaien (ook na herstart / uitloggen)?
 
-- **Windows:** maak een geplande taak bij aanmelding (`schtasks /create /tn MindGitAgent /tr "C:\MindGitAgent\index.js" /sc ONLOGON`) of gebruik de map
-  `C:\MindGitAgent\scripts\install-windows.bat` voor een service via nssm.
+- **Windows:** draai het installatiescript nogmaals (het staat in
+  `C:\MindGitAgent\scripts\install-windows.bat`) en kies optie 1 (service via nssm)
+  of 2 (geplande taak bij aanmelding).
 - **Linux/macOS:** het installatiescript (Optie B) maakt automatisch een
   systemd-service of launchd-taak aan.
 

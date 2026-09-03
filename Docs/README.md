@@ -13,6 +13,7 @@ Welcome to the MindGit documentation hub. The docs are split into focused files 
 | [**SECURITY.md**](./SECURITY.md) | Token storage, git auth, sessions, CSRF, rate limits, threat model, checklist | are deploying to production or auditing security |
 | [**CLI.md**](./CLI.md) | The `node github.js` standalone TUI menu and its options | want to sync from the shell without a browser |
 | [**ARCHITECTURE.md**](./ARCHITECTURE.md) | Internal layering, request lifecycles, DB schema, Socket.IO events | are contributing or debugging internals |
+| [**NODES.md**](./nodes.md) | Manage repos on other machines via agents (clone/create/sync over WebSocket) | want to sync/clone repos to a Windows PC, laptop or remote server |
 | [**TROUBLESHOOTING.md**](./TROUBLESHOOTING.md) | Common issues grouped by area with concrete fixes | something isn't working |
 | [**CONTRIBUTING.md**](./CONTRIBUTING.md) | Code style, security rules, commit conventions, PR flow | want to submit a PR |
 | [**CHANGELOG.md**](./CHANGELOG.md) | Notable changes per release | want to see what changed between versions |
@@ -26,6 +27,8 @@ Welcome to the MindGit documentation hub. The docs are split into focused files 
 **"How do I change the UI language?"** → Settings page → first card "Taal / Language". See [API.md](./API.md) §Language endpoints for the API.
 
 **"Something broke"** → [TROUBLESHOOTING.md](./TROUBLESHOOTING.md).
+
+**"I want repos synced to another PC (Windows/laptop/server)"** → [NODES.md](./nodes.md).
 
 **"I want to build my own client"** → [API.md](./API.md).
 

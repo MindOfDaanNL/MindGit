@@ -21,6 +21,21 @@ const {
   TASK_TIMEOUT,
 } = require('./lib/agent-protocol');
 
+// Minimale .env-lader (geen dotenv-dependency). Alleen instellen als de variabele
+// nog niet in de echte omgeving staat, zodat expliciete env-vars voorrang houden.
+try {
+  const envPath = path.join(__dirname, '.env');
+  if (fs.existsSync(envPath)) {
+    const lines = fs.readFileSync(envPath, 'utf8').split(/\r?\n/);
+    for (const line of lines) {
+      const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/);
+      if (m && !(m[1] in process.env)) {
+        process.env[m[1]] = m[2].replace(/^['"]|['"]$/g, '');
+      }
+    }
+  }
+} catch (e) { /* .env is optioneel */ }
+
 const GIT_TIMEOUT = parseInt(process.env.GIT_TIMEOUT || '15000', 10);
 const GIT_LONG_TIMEOUT = parseInt(process.env.GIT_LONG_TIMEOUT || '30000', 10);
 const GIT_USER_EMAIL = 'mindframework@auto.sync';

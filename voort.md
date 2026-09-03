@@ -8,15 +8,16 @@
 
 ## 1. Belangrijkste waarschuwing
 
-⚠️ **Alle wijzigingen hieronder zijn NIET gecommit.** De repo staat op commit
-`c15e981` en alle node/agent-fixes staan als uncommitted working-tree changes
-(zie `git status`). **Commit ze vóór je iets anders doet** — anders zijn ze weer
-weg bij de volgende vergissing.
+De node/agent-fixes van sessie 1 zijn inmiddels **gecommit** (auto-sync `9704c6d` +
+`9a32522`). De wijzigingen van **sessie 2** (4 sep) staan echter **niet gecommit**
+als working-tree changes (zie `git status`): `.env`-loader in `agent/index.js`,
+herschreven `install-windows.bat`, en de doc-linkjes (`README.md`,
+`Docs/README.md`, `Docs/nodes.md`). **Commit ze vóór je iets anders doet.**
 
 ```bash
 cd /root/projecten/MindGit
 git add -A
-git commit -m "feat(nodes): werkend agent-systeem (raw ws, clone/create, docs)"
+git commit -m "feat(nodes): agent leest .env zelf, install-windows.bat zelfstandig, docs-links"
 ```
 
 ---
@@ -107,11 +108,18 @@ git commit -m "feat(nodes): werkend agent-systeem (raw ws, clone/create, docs)"
 
 ## 5. Gewijzigde / nieuwe bestanden
 
-**Gewijzigd (uncommitted):**
+> De wijzigingen hieronder zijn inmiddels **gecommit** (auto-sync `9704c6d` +
+> `9a32522`), niet meer uncommitted.
+
+**Gewijzigd (sessie 1 + herstel):**
 `server.js`, `package.json`, `package-lock.json`, `lib/sync-orchestrator.js`,
 `lib/node.js`, `lib/seed.js`, `lib/i18n.js`, `routes/api.js`, `routes/repos.js`,
 `views/nodes.ejs`, `schema.sql`, `scripts/migrate-nodes.js`,
 `agent/index.js`, `agent/scripts/install-linux.sh`, `.env.example`
+
+**Gewijzigd (sessie 2, 4 sep — nog NIET gecommit):**
+`agent/index.js` (.env-loader), `agent/scripts/install-windows.bat` (herschreven:
+zelfstandig download-scenario), `README.md`, `Docs/README.md`, `Docs/nodes.md`
 
 **Verplaatst:**
 `lib/agent-protocol.js` → `agent/lib/agent-protocol.js` (D = verwijderd in git status)
@@ -138,18 +146,22 @@ git commit -m "feat(nodes): werkend agent-systeem (raw ws, clone/create, docs)"
 ## 7. Huidige status & wat nog openstaat
 
 **Openstaand / TODO:**
-- [ ] Commit de nieuwste fixes (remote-URL fix in `lib/git.js` + `agent/index.js`) —
-  **niet gecommit** (evt. pakt de auto-sync ze mee).
-- [ ] Commit maken van alle wijzigingen (zie punt 1) — **eerst doen!**
-- [ ] Productie-server opnieuw starten (PM2-app is verwijderd):
-  ```bash
-  cd /root/projecten/MindGit
-  pm2 start server.js --name MindGit
-  pm2 save
-  ```
-- [ ] `docs/nodes.md` eventueel linken in `Docs/README.md` / main README.
-- [ ] `install-windows.bat` verbeteren voor de "alleen agent-map"-scenario (nu
-  verwacht het de volledige map; de tar.gz kan ook). Eventueel download-stap toevoegen.
+- [x] Commit de nieuwste fixes (remote-URL fix in `lib/git.js` + `agent/index.js`) —
+  gecommit in `9a32522` (auto-sync).
+- [x] Commit maken van alle wijzigingen — gecommit in `9704c6d` + `9a32522`
+  (working tree was schoon bij herstart).
+- [x] `docs/nodes.md` linken in `Docs/README.md` (index + quick path) en main
+  `README.md` (doc-lijst, features, projectstructuur, detail-tabel). **Niet gecommit.**
+- [x] `install-windows.bat` verbeteren voor de "alleen agent-map"-scenario:
+  downloadt nu zelf `mindgit-agent.tar.gz` als er geen lokale agent-map is
+  (`--coordinator=URL --node-key=KEY`), parse args (`--system/--user/--dir`),
+  leest `.env` voor de nssm-config, geplande taak gebruikt `start-agent.bat`.
+  **Niet gecommit.**
+- [x] **Agent leest nu zelf `.env`** (minimale loader in `agent/index.js`, geen
+  dotenv-dependency) — voorheen werkte `.env` alleen via systemd/nssm; handmatig
+  starten negeerde het. Getest: agent pakt `COORDINATOR_URL` uit `.env`. **Niet gecommit.**
+- [ ] Productie-server draait weer via PM2 (id 13, was herstart door auto-sync) —
+  even checken dat hij de nieuwste code draait (`pm2 restart MindGit`).
 - [ ] Optioneel: de verloren commits `d194e5e`/`1c56630` via disk-recovery proberen
   (debugfs/extundelete op /dev/vda1, recent verwijderd) — waarschijnlijk triviaal.
 

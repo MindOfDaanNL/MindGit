@@ -41,6 +41,7 @@
   <a href="./Docs/SECURITY.md">Security</a> ·
   <a href="./Docs/CLI.md">CLI</a> ·
   <a href="./Docs/ARCHITECTURE.md">Architecture</a> ·
+  <a href="./Docs/NODES.md">Nodes</a> ·
   <a href="./Docs/TROUBLESHOOTING.md">Troubleshooting</a> ·
   <a href="./Docs/CONTRIBUTING.md">Contributing</a> ·
   <a href="./Docs/CHANGELOG.md">Changelog</a>
@@ -63,6 +64,7 @@
 - 🌿 **Branch switcher** — list and switch branches from the repo view
 - ⚖️ **Conflict resolution** — choose `ours` / `theirs` / `abort` from the UI when a merge fails
 - 📊 **Status badges** — up-to-date, uncommitted, ahead/behind counts, per-repo account badge
+- 🖥️ **Nodes (agents)** — clone, sync and create repos on *other* machines over WebSocket, with a standalone agent and per-repo direction/auto-sync (see [Nodes](./Docs/NODES.md))
 - 🌐 **Multi-language UI** — Dutch and English built-in, switchable per user and persisted in the database
 
 ### Security
@@ -112,6 +114,8 @@
 | **Logs** | Last 50 sync log rows shown per repo |
 | **CLI** | Standalone TUI menu (`node github.js`) backed by `github-repos.json` |
 | **API** | JSON API under `/api/*` for building your own clients |
+| **Nodes** | Assign repos to remote agents; sync/clone/create with per-repo direction (bidirectional/pull/push) |
+| **Nodes** | Standalone agent package downloadable at `/agent/download`; auto-sync every 15s per node |
 
 </details>
 
@@ -436,6 +440,11 @@ MindGit/
 │   ├── auth.js            # Login / logout (web)
 │   ├── repos.js          # Dashboard, create/add/edit repos, accounts CRUD, browse, sync (web)
 │   └── api.js            # JSON API (auth, repos, branches, conflicts, settings, accounts)
+│
+├── agent/                # Standalone agent for remote nodes (Windows/Linux/macOS)
+│   ├── index.js          # Agent: connects to coordinator over raw WebSocket
+│   ├── lib/              # agent-protocol.js (shared message protocol, self-contained)
+│   └── scripts/          # install-linux.sh, install-windows.bat
 │
 ├── views/                # EJS templates (dark theme)
 │   ├── partials/         # header.ejs (modal + flash auto-dismiss), footer.ejs
