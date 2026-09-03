@@ -266,4 +266,4 @@ if "%CHOICE%"=="1" echo    net start MindGitAgent
 if "%CHOICE%"=="2" echo    (will auto-start at logon, or run: "%INSTALL_DIR%\start-agent.bat")
 if "%CHOICE%"=="3" echo    "%INSTALL_DIR%\start-agent.bat"  (or: cd /d "%INSTALL_DIR%" ^&^& node index.js)
 echo.
-pause
+pause
