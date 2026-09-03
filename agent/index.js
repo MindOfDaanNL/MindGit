@@ -179,15 +179,13 @@ async function ensureRepoPresent(payload, emitProgress) {
   }
 
   const existingRemote = gitSync('remote get-url origin', repoPath, GIT_TIMEOUT, token);
-  if (!existingRemote.success || !existingRemote.stdout.includes('github.com')) {
-    if (existingRemote.success && existingRemote.stdout) {
-      gitSync(['remote', 'remove', 'origin'], repoPath, GIT_TIMEOUT, token);
-    }
+  const normalized = (u) => String(u || '').replace(/\.git$/, '');
+  if (!existingRemote.success || !existingRemote.stdout) {
     const addRemote = gitSync(['remote', 'add', 'origin', remoteUrl], repoPath, GIT_TIMEOUT, token);
     if (!addRemote.success) {
       return { error: 'Failed to add remote', details: addRemote.stderr };
     }
-  } else if (existingRemote.stdout.includes('@')) {
+  } else if (existingRemote.stdout.includes('@') || normalized(existingRemote.stdout) !== normalized(remoteUrl)) {
     const setRemote = gitSync(['remote', 'set-url', 'origin', remoteUrl], repoPath, GIT_TIMEOUT, token);
     if (!setRemote.success) {
       return { error: 'Failed to update remote URL', details: setRemote.stderr };

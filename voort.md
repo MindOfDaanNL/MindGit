@@ -85,6 +85,12 @@ git commit -m "feat(nodes): werkend agent-systeem (raw ws, clone/create, docs)"
 - `updateSyncDirection`/`toggleAutoSync` gebruikten `PUT`, route is `POST` (gefixt,
   stuurt nu de volledige staat).
 - Install-script `/agent/scripts/*` serveert nu (was 404).
+- **Remote-URL fix (push-fout)** — MindGit sync gaf `push-failed`: de git-origin was
+  kapot (`https://github.com/MindOfDaanNL/`, owner-zonder-repo). Oorzaak: de sync
+  corrigeerde een bestaande origin alleen als die 'github.com' miste of een '@' bevatte.
+  Nu wordt origin altijd geverifieerd tegen `https://github.com/<owner>/<repo>.git`
+  (genormaliseerd op `.git`) en gecorrigeerd als die afwijkt. Zie `lib/git.js`
+  (coordinator) en `agent/index.js` (agent, `ensureRepoPresent`).
 
 ### Nieuw na het herstel (belangrijk voor de Windows-scenario)
 - **Agent is zelfstandig**: `agent-protocol.js` verplaatst naar `agent/lib/`. Je hebt
@@ -132,6 +138,8 @@ git commit -m "feat(nodes): werkend agent-systeem (raw ws, clone/create, docs)"
 ## 7. Huidige status & wat nog openstaat
 
 **Openstaand / TODO:**
+- [ ] Commit de nieuwste fixes (remote-URL fix in `lib/git.js` + `agent/index.js`) —
+  **niet gecommit** (evt. pakt de auto-sync ze mee).
 - [ ] Commit maken van alle wijzigingen (zie punt 1) — **eerst doen!**
 - [ ] Productie-server opnieuw starten (PM2-app is verwijderd):
   ```bash
