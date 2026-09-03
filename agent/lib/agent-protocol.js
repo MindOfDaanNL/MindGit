@@ -1,13 +1,13 @@
 'use strict';
 
-const { GIT_TIMEOUT, GIT_LONG_TIMEOUT } = require('./constants');
-
 const PROTOCOL_VERSION = '1.0';
 
 const MessageType = {
   // Coordinator -> Agent
   HEARTBEAT: 'heartbeat',
   SYNC_REPO: 'sync_repo',
+  CLONE_REPO: 'clone_repo',
+  CREATE_REPO: 'create_repo',
   FETCH_REPO: 'fetch_repo',
   PULL_REPO: 'pull_repo',
   PUSH_REPO: 'push_repo',
@@ -33,6 +33,8 @@ const MessageType = {
 
 const TaskAction = {
   SYNC: 'sync',
+  CLONE: 'clone',
+  CREATE: 'create',
   FETCH: 'fetch',
   PULL: 'pull',
   PUSH: 'push',

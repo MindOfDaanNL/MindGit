@@ -608,12 +608,13 @@ const {
   unassignRepoFromNode,
   getNodeRepos,
   getRepoNodes,
+  getNodeAssignment,
   getUserNodeAssignments,
   getNodeTokenForRepo,
   queueSyncTask,
 } = require('../lib/node');
 
-const { scheduleSyncForNodeRepo, scheduleSyncForAllNodes } = require('../lib/sync-orchestrator');
+const { scheduleSyncForNodeRepo, scheduleCloneForNodeRepo, scheduleCreateForNodeRepo, scheduleSyncForAllNodes } = require('../lib/sync-orchestrator');
 
 // Node auth middleware (for agent connections)
 async function authenticateNode(req, res, next) {
@@ -699,7 +700,7 @@ router.delete('/nodes/:id', isApiAuth, async (req, res) => {
 });
 
 router.post('/nodes/:id/assign-repo', isApiAuth, async (req, res) => {
-  const { repoId, syncDirection, autoSync } = req.body;
+  const { repoId, syncDirection, autoSync, nodePath } = req.body;
   if (!repoId) {
     return res.status(400).json(apiErr('Repo ID is verplicht.', 'MISSING_FIELDS'));
   }
@@ -710,8 +711,8 @@ router.post('/nodes/:id/assign-repo', isApiAuth, async (req, res) => {
     const [node] = await pool.query('SELECT * FROM nodes WHERE id = ? AND user_id = ?', [req.params.id, req.sessionUser.id]);
     if (!node) return res.status(404).json(apiErr('Node niet gevonden.', 'NOT_FOUND'));
 
-    await assignRepoToNode(pool, node.id, repo.id, syncDirection, autoSync);
-    res.json(apiOk({ nodeId: node.id, repoId: repo.id, syncDirection, autoSync }));
+    await assignRepoToNode(pool, node.id, repo.id, syncDirection, autoSync, nodePath);
+    res.json(apiOk({ nodeId: node.id, repoId: repo.id, syncDirection, autoSync, nodePath }));
   } catch (err) {
     res.status(500).json(apiErr('Repo toewijzen mislukt.', 'SERVER_ERROR'));
   }
@@ -766,6 +767,89 @@ router.post('/nodes/:id/sync', isApiAuth, async (req, res) => {
     res.json(apiOk({ nodeId: node.id, repoId: repo.id, queued: true }));
   } catch (err) {
     res.status(500).json(apiErr('Sync inplannen mislukt.', 'SERVER_ERROR'));
+  }
+});
+
+router.post('/nodes/:id/clone-repo/:repoId', isApiAuth, async (req, res) => {
+  try {
+    const [repo] = await pool.query('SELECT * FROM repos WHERE id = ? AND user_id = ?', [req.params.repoId, req.sessionUser.id]);
+    if (!repo) return res.status(404).json(apiErr('Repository niet gevonden.', 'NOT_FOUND'));
+
+    const [node] = await pool.query('SELECT * FROM nodes WHERE id = ? AND user_id = ?', [req.params.id, req.sessionUser.id]);
+    if (!node) return res.status(404).json(apiErr('Node niet gevonden.', 'NOT_FOUND'));
+
+    const assignment = await getNodeAssignment(pool, node.id, repo.id);
+    if (!assignment) return res.status(400).json(apiErr('Repo is niet toegewezen aan deze node.', 'NOT_ASSIGNED'));
+
+    await scheduleCloneForNodeRepo(node.id, repo.id);
+    res.json(apiOk({ nodeId: node.id, repoId: repo.id, queued: true }));
+  } catch (err) {
+    res.status(500).json(apiErr('Clone inplannen mislukt.', 'SERVER_ERROR'));
+  }
+});
+
+router.post('/nodes/:id/create-repo', isApiAuth, async (req, res) => {
+  const { repoName, description, isPrivate, nodePath, accountId, groupName } = req.body;
+
+  if (!repoName) {
+    return res.status(400).json(apiErr('Repository naam is verplicht.', 'MISSING_FIELDS'));
+  }
+  if (!nodePath) {
+    return res.status(400).json(apiErr('Pad op de node is verplicht.', 'MISSING_FIELDS'));
+  }
+
+  try {
+    const [node] = await pool.query('SELECT * FROM nodes WHERE id = ? AND user_id = ?', [req.params.id, req.sessionUser.id]);
+    if (!node) return res.status(404).json(apiErr('Node niet gevonden.', 'NOT_FOUND'));
+
+    let token, githubUser, account_id_for_repo = null;
+
+    if (accountId) {
+      const acc = await getAccount(pool, parseInt(accountId, 10), req.sessionUser.id);
+      if (!acc || !acc.token) {
+        return res.status(400).json(apiErr('Geselecteerd GitHub account is ongeldig.', 'INVALID_ACCOUNT'));
+      }
+      token = acc.token;
+      githubUser = acc.githubUser;
+      account_id_for_repo = acc.id;
+    } else {
+      const def = await getDefaultAccount(pool, req.sessionUser.id);
+      if (def) {
+        token = def.token;
+        githubUser = def.githubUser;
+        account_id_for_repo = def.id;
+      } else {
+        const legacy = await getUserGitHub(pool, req.sessionUser.id);
+        token = legacy.token;
+        githubUser = legacy.githubUser;
+      }
+    }
+
+    if (!token || !githubUser) {
+      return res.status(400).json(apiErr('Stel eerst een GitHub account in.', 'MISSING_SETTINGS'));
+    }
+
+    const created = await apiRequest('POST', '/user/repos', token, {
+      name: repoName,
+      description: description || `Repo: ${repoName}`,
+      private: !!isPrivate,
+    });
+
+    const remoteShort = `${githubUser}/${repoName}`;
+
+    const resInsert = await pool.query(
+      'INSERT INTO repos (user_id, account_id, name, path, remote, group_name) VALUES (?, ?, ?, ?, ?, ?)',
+      [req.sessionUser.id, account_id_for_repo, repoName, nodePath, remoteShort, groupName || '']
+    );
+    const repoId = resInsert.insertId;
+
+    await assignRepoToNode(pool, node.id, repoId, 'bidirectional', false, nodePath);
+    await scheduleCreateForNodeRepo(node.id, repoId);
+
+    res.json(apiOk({ id: repoId, name: repoName, path: nodePath, remote: remoteShort, nodeId: node.id, queued: true, html_url: created.html_url }));
+  } catch (err) {
+    console.error('API create repo on node error:', err);
+    res.status(500).json(apiErr('Kan repository niet aanmaken op node.', 'SERVER_ERROR'));
   }
 });
 

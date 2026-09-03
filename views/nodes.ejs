@@ -133,10 +133,10 @@
           <tr>
             <td>
               <strong><%= nr.name %></strong>
-              <br><span class="muted" style="font-size:12px;"><%= nr.path %></span>
+              <br><span class="muted" style="font-size:12px;"><%= nr.node_path || nr.path %></span>
             </td>
             <td>
-              <select onchange="updateSyncDirection(<%= node.id %>, <%= nr.repo_id %>, this.value)" style="font-size:12px;padding:4px 8px;">
+              <select id="dir-<%= node.id %>-<%= nr.repo_id %>" onchange="updateSyncDirection(<%= node.id %>, <%= nr.repo_id %>, this.value)" style="font-size:12px;padding:4px 8px;">
                 <option value="bidirectional" <%= nr.sync_direction === 'bidirectional' ? 'selected' : '' %>><%= t('nodes.syncBidirectional') || 'Bidirectioneel' %></option>
                 <option value="pull" <%= nr.sync_direction === 'pull' ? 'selected' : '' %>><%= t('nodes.syncPull') || 'Alleen pull' %></option>
                 <option value="push" <%= nr.sync_direction === 'push' ? 'selected' : '' %>><%= t('nodes.syncPush') || 'Alleen push' %></option>
@@ -144,7 +144,7 @@
             </td>
             <td>
               <label class="checkbox-group" style="font-size:12px;">
-                <input type="checkbox" <%= nr.auto_sync ? 'checked' : '' %> onchange="toggleAutoSync(<%= node.id %>, <%= nr.repo_id %>, this.checked)">
+                <input type="checkbox" id="auto-<%= node.id %>-<%= nr.repo_id %>" <%= nr.auto_sync ? 'checked' : '' %> onchange="toggleAutoSync(<%= node.id %>, <%= nr.repo_id %>, this.checked)">
                 <span><%= t('nodes.autoSyncEnabled') || 'Ingeschakeld' %></span>
               </label>
             </td>
@@ -160,6 +160,7 @@
             </td>
             <td>
               <button class="btn btn-primary btn-sm" onclick="syncNodeRepo(<%= node.id %>, <%= nr.repo_id %>)"><%= t('button.sync') || 'Sync' %></button>
+              <button class="btn btn-secondary btn-sm" onclick="cloneNodeRepo(<%= node.id %>, <%= nr.repo_id %>)"><%= t('nodes.clone') || 'Clone' %></button>
               <form method="POST" action="/repos/nodes/<%= node.id %>/unassign-repo/<%= nr.repo_id %>" style="display:inline" onsubmit="return confirm('<%= t('nodes.confirmUnassign') || 'Repository loskoppelen van deze node?' %>')">
                 <%- (typeof csrfInput !== 'undefined' ? csrfInput : '') %>
                 <button type="submit" class="btn btn-danger btn-sm" title="<%= t('nodes.unassign') || 'Loskoppelen' %>">&#128465;</button>
@@ -190,6 +191,10 @@
             <% }); %>
           </select>
         </div>
+        <div class="form-group" style="min-width:220px;margin:0;">
+          <label><%= t('nodes.nodePath') || 'Pad op node' %></label>
+          <input type="text" name="nodePath" placeholder="<%= t('nodes.nodePathPlaceholder') || 'bv. C:\\repos\\mijn-repo' %>">
+        </div>
         <div class="form-group" style="min-width:180px;margin:0;">
           <label><%= t('nodes.syncDirection') || 'Richting' %></label>
           <select name="syncDirection">
@@ -205,6 +210,41 @@
           </label>
         </div>
         <button type="submit" class="btn btn-success"><%= t('nodes.assignBtn') || 'Toewijzen' %></button>
+      </form>
+    </div>
+
+    <div style="margin-top:16px;padding:16px;background:var(--bg-card);border-radius:8px;border:1px solid var(--border);">
+      <h4 style="margin:0 0 12px 0;"><%= t('nodes.createRepoOnNode') || 'Repository aanmaken op deze node' %></h4>
+      <form method="POST" action="/repos/nodes/<%= node.id %>/create-repo" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;">
+        <%- (typeof csrfInput !== 'undefined' ? csrfInput : '') %>
+        <div class="form-group" style="flex:1;min-width:180px;margin:0;">
+          <label><%= t('nodes.repoName') || 'Naam' %> *</label>
+          <input type="text" name="repoName" required placeholder="<%= t('nodes.repoNamePlaceholder') || 'bv. mijn-nieuwe-repo' %>">
+        </div>
+        <div class="form-group" style="flex:1;min-width:220px;margin:0;">
+          <label><%= t('nodes.nodePath') || 'Pad op node' %> *</label>
+          <input type="text" name="nodePath" required placeholder="<%= t('nodes.nodePathPlaceholder') || 'bv. C:\\repos\\mijn-nieuwe-repo' %>">
+        </div>
+        <div class="form-group" style="min-width:180px;margin:0;">
+          <label><%= t('nodes.account') || 'GitHub account' %></label>
+          <select name="accountId">
+            <option value=""><%= t('nodes.accountDefault') || 'Standaard account' %></option>
+            <% accounts.forEach(function(acc) { %>
+              <option value="<%= acc.id %>"><%= acc.label %> (<%= acc.github_user %>)</option>
+            <% }); %>
+          </select>
+        </div>
+        <div class="form-group" style="min-width:160px;margin:0;">
+          <label><%= t('nodes.description') || 'Omschrijving' %></label>
+          <input type="text" name="description" placeholder="<%= t('nodes.descriptionPlaceholder') || 'Optioneel' %>">
+        </div>
+        <div class="form-group" style="margin:0;">
+          <label class="checkbox-group">
+            <input type="checkbox" name="isPrivate" value="1">
+            <span><%= t('nodes.isPrivate') || 'Privé' %></span>
+          </label>
+        </div>
+        <button type="submit" class="btn btn-success"><%= t('nodes.createRepoBtn') || 'Aanmaken' %></button>
       </form>
     </div>
   </div>
@@ -229,18 +269,22 @@ function copyNodeKey() {
 }
 
 function updateSyncDirection(nodeId, repoId, direction) {
+  var auto = document.getElementById('auto-' + nodeId + '-' + repoId);
+  var autoSync = auto ? auto.checked : false;
   fetch('/api/nodes/' + nodeId + '/assign-repo', {
-    method: 'PUT',
+    method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ repoId: repoId, syncDirection: direction })
+    body: JSON.stringify({ repoId: repoId, syncDirection: direction, autoSync: autoSync })
   }).catch(function() {});
 }
 
 function toggleAutoSync(nodeId, repoId, enabled) {
+  var sel = document.getElementById('dir-' + nodeId + '-' + repoId);
+  var direction = sel ? sel.value : 'bidirectional';
   fetch('/api/nodes/' + nodeId + '/assign-repo', {
-    method: 'PUT',
+    method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ repoId: repoId, autoSync: enabled })
+    body: JSON.stringify({ repoId: repoId, syncDirection: direction, autoSync: enabled })
   }).catch(function() {});
 }
 
@@ -258,6 +302,23 @@ function syncNodeRepo(nodeId, repoId) {
     .catch(function() {
       btn.disabled = false;
       btn.textContent = '<%= t('button.sync') || 'Sync' %>';
+    });
+}
+
+function cloneNodeRepo(nodeId, repoId) {
+  var btn = event.target;
+  btn.disabled = true;
+  btn.textContent = '...';
+  fetch('/repos/nodes/' + nodeId + '/clone-repo/' + repoId, { method: 'POST' })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      btn.disabled = false;
+      btn.textContent = '<%= t('nodes.clone') || 'Clone' %>';
+      if (data.ok) location.reload();
+    })
+    .catch(function() {
+      btn.disabled = false;
+      btn.textContent = '<%= t('nodes.clone') || 'Clone' %>';
     });
 }
 </script>

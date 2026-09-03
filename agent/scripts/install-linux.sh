@@ -113,13 +113,27 @@ print_info "Installing to: $INSTALL_DIR"
 # Create install directory
 mkdir -p "$INSTALL_DIR"
 
-# Determine source directory (where this script is)
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-AGENT_DIR="$(dirname "$SCRIPT_DIR")"
+# Determine source directory (where this script is). Bij `curl | bash` is dit
+# geen echte map; dan downloaden we het agent-pakket van de coordinator.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}" 2>/dev/null)" 2>/dev/null && pwd || echo '')"
 
-print_info "Copying agent files..."
-cp -r "$AGENT_DIR"/* "$INSTALL_DIR"/
-print_ok "Files copied"
+if [ -n "$SCRIPT_DIR" ] && [ -f "$SCRIPT_DIR/../index.js" ]; then
+    AGENT_DIR="$(dirname "$SCRIPT_DIR")"
+    print_info "Copying agent files from $AGENT_DIR..."
+    cp -r "$AGENT_DIR"/* "$INSTALL_DIR"/
+    print_ok "Files copied"
+else
+    if [ -z "$COORDINATOR_URL" ]; then
+        print_error "COORDINATOR_URL is verplicht bij een piped install."
+        print_info "Voorbeeld: curl -fsSL http://server:3000/agent/scripts/install-linux.sh | bash -s -- --coordinator=http://server:3000 --node-key=JOUW_KEY"
+        exit 1
+    fi
+    print_info "Downloading agent package from $COORDINATOR_URL/agent/download ..."
+    curl -fsSL "$COORDINATOR_URL/agent/download" -o /tmp/mindgit-agent.tar.gz
+    tar -xzf /tmp/mindgit-agent.tar.gz -C "$INSTALL_DIR"
+    rm -f /tmp/mindgit-agent.tar.gz
+    print_ok "Agent package downloaded and extracted"
+fi
 
 # Install dependencies
 print_info "Installing npm dependencies..."

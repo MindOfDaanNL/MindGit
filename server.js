@@ -25,7 +25,7 @@ const MariaSessionStore = require('./lib/sessionStore');
 const { DEFAULT_LANG, makeT, clientStrings, isSupportedLang } = require('./lib/i18n');
 const { logSync, ensureApiTokenTable, cleanupApiTokens, cleanupOldSyncLogs } = require('./lib/db-helpers');
 const { AUTO_SYNC_INTERVAL } = require('./lib/constants');
-const { setSocketIO, registerNodeSocket, handleAgentTaskResult, processQueue, triggerAutoSync } = require('./lib/sync-orchestrator');
+const { setSocketIO, setupAgentWebSocket, processQueue, triggerAutoSync } = require('./lib/sync-orchestrator');
 
 const corsMiddleware = require('cors')({
   origin: true,
@@ -105,26 +105,9 @@ io.use((socket, next) => {
   sessionMiddleware(socket.request, socket.request.res || {}, next);
 });
 
-// Agent Socket.IO namespace (geen session, auth via X-Node-Key header)
-const agentIo = io.of('/agent');
-agentIo.use((socket, next) => {
-  const nodeKey = socket.handshake.headers['x-node-key'];
-  if (!nodeKey) return next(new Error('Node key required'));
-  next();
-});
-
-agentIo.on('connection', (socket) => {
-  const nodeKey = socket.handshake.headers['x-node-key'];
-  registerNodeSocket(socket.handshake.query.nodeId || 'unknown', socket);
-
-  socket.on('agent_task_result', (data) => {
-    handleAgentTaskResult(data.nodeId, data.correlationId, data.result);
-  });
-
-  socket.on('disconnect', () => {
-    // Node disconnected
-  });
-});
+// Agent WebSocket endpoint (raw ws, geen Socket.IO) - auth via X-Node-Key header
+// Agents verbinden naar ws(s)://host/agent
+setupAgentWebSocket(server);
 
 setSocketIO(io);
 
@@ -137,6 +120,27 @@ app.use(sessionMiddleware);
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
+app.use('/agent/scripts', express.static(path.join(__dirname, 'agent/scripts')));
+
+// Downloadbaar agent-pakket (tar.gz) zodat een node-machine niet het hele
+// project nodig heeft. Bevat geen secrets (node_modules wordt uitgesloten).
+app.get('/agent/download', (req, res) => {
+  const { spawn } = require('child_process');
+  res.setHeader('Content-Type', 'application/gzip');
+  res.setHeader('Content-Disposition', 'attachment; filename="mindgit-agent.tar.gz"');
+  const tar = spawn('tar', ['-czf', '-', '-C', path.join(__dirname, 'agent'), '--exclude=node_modules', '.']);
+  tar.stdout.pipe(res);
+  tar.on('error', (err) => {
+    console.error('[AGENT DOWNLOAD]', err.message);
+    if (!res.headersSent) res.status(500).end('Could not create agent package');
+  });
+  tar.on('close', (code) => {
+    if (code !== 0) {
+      console.error('[AGENT DOWNLOAD] tar exited with code', code);
+      if (!res.headersSent) res.status(500).end('Could not create agent package');
+    }
+  });
+});
 
 app.use((req, res, next) => {
   if (!req.path.startsWith('/api/') && !req.path.startsWith('/repos/browse') && !req.path.startsWith('/repos/diff') && !req.path.startsWith('/repos/commit')) {

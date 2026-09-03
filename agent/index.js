@@ -19,7 +19,7 @@ const {
   validateAgentMessage,
   HEARTBEAT_INTERVAL,
   TASK_TIMEOUT,
-} = require('../lib/agent-protocol');
+} = require('./lib/agent-protocol');
 
 const GIT_TIMEOUT = parseInt(process.env.GIT_TIMEOUT || '15000', 10);
 const GIT_LONG_TIMEOUT = parseInt(process.env.GIT_LONG_TIMEOUT || '30000', 10);
@@ -160,18 +160,24 @@ function cleanRemoteUrl(remoteRaw) {
     .replace(/\.git$/, '');
 }
 
-async function executeSyncTask(payload) {
-  const { repoId, repoName, repoPath, remote, token, githubUser, commitMessage, action } = payload;
+async function ensureRepoPresent(payload, emitProgress) {
+  const { repoPath, remote, token } = payload;
+  const remoteUrl = `https://github.com/${remote}.git`;
 
-  if (!fs.existsSync(repoPath)) {
-    return { success: false, error: `Repository path does not exist: ${repoPath}` };
+  if (fs.existsSync(repoPath) && !isGitRepo(repoPath)) {
+    return { error: `Path exists but is not a git repository: ${repoPath}` };
   }
 
   if (!isGitRepo(repoPath)) {
-    return { success: false, error: `Not a git repository: ${repoPath}` };
+    emitProgress(`Cloning ${remote} into ${repoPath}...`, 'info');
+    fs.mkdirSync(path.dirname(repoPath), { recursive: true });
+    const clone = gitSync(['clone', remoteUrl, repoPath], process.cwd(), GIT_LONG_TIMEOUT, token);
+    if (!clone.success) {
+      return { error: 'Clone failed', details: clone.stderr };
+    }
+    emitProgress('Clone completed', 'success');
   }
 
-  const remoteUrl = `https://github.com/${remote}.git`;
   const existingRemote = gitSync('remote get-url origin', repoPath, GIT_TIMEOUT, token);
   if (!existingRemote.success || !existingRemote.stdout.includes('github.com')) {
     if (existingRemote.success && existingRemote.stdout) {
@@ -179,19 +185,21 @@ async function executeSyncTask(payload) {
     }
     const addRemote = gitSync(['remote', 'add', 'origin', remoteUrl], repoPath, GIT_TIMEOUT, token);
     if (!addRemote.success) {
-      return { success: false, error: 'Failed to add remote', details: addRemote.stderr };
+      return { error: 'Failed to add remote', details: addRemote.stderr };
     }
   } else if (existingRemote.stdout.includes('@')) {
     const setRemote = gitSync(['remote', 'set-url', 'origin', remoteUrl], repoPath, GIT_TIMEOUT, token);
     if (!setRemote.success) {
-      return { success: false, error: 'Failed to update remote URL', details: setRemote.stderr };
+      return { error: 'Failed to update remote URL', details: setRemote.stderr };
     }
   }
 
-  gitSync(['config', 'user.email', GIT_USER_EMAIL], repoPath, GIT_TIMEOUT, token);
-  gitSync(['config', 'user.name', GIT_USER_NAME], repoPath, GIT_TIMEOUT, token);
+  return null;
+}
 
-  const branch = getBranch(repoPath, token);
+async function executeSyncTask(payload) {
+  const { repoId, repoName, repoPath, remote, token, githubUser, commitMessage, action, syncDirection } = payload;
+
   const logs = [];
 
   const emitProgress = (msg, type = 'info') => {
@@ -200,7 +208,21 @@ async function executeSyncTask(payload) {
   };
 
   try {
-    if (action === TaskAction.SYNC || action === TaskAction.FETCH) {
+    const prep = await ensureRepoPresent(payload, emitProgress);
+    if (prep) {
+      return { success: false, ...prep, logs };
+    }
+
+    gitSync(['config', 'user.email', GIT_USER_EMAIL], repoPath, GIT_TIMEOUT, token);
+    gitSync(['config', 'user.name', GIT_USER_NAME], repoPath, GIT_TIMEOUT, token);
+
+    const branch = getBranch(repoPath, token);
+
+    const doFetch = action === TaskAction.SYNC || action === TaskAction.FETCH || action === TaskAction.CLONE;
+    const doPull = (action === TaskAction.SYNC || action === TaskAction.PULL || action === TaskAction.CLONE) && syncDirection !== 'push';
+    const doPush = (action === TaskAction.SYNC || action === TaskAction.PUSH || action === TaskAction.CLONE) && syncDirection !== 'pull';
+
+    if (doFetch) {
       emitProgress(`Fetching from origin...`, 'info');
       const fetchResult = gitSync('fetch origin', repoPath, GIT_LONG_TIMEOUT, token);
       if (!fetchResult.success) {
@@ -209,7 +231,7 @@ async function executeSyncTask(payload) {
       emitProgress(`Fetch completed`, 'success');
     }
 
-    if (action === TaskAction.SYNC || action === TaskAction.PULL) {
+    if (doPull) {
       const behindResult = gitSync(`rev-list --count ${branch}..origin/${branch}`, repoPath, GIT_TIMEOUT, token);
       const behindCount = behindResult.success ? parseInt(behindResult.stdout || '0', 10) : 0;
 
@@ -232,7 +254,7 @@ async function executeSyncTask(payload) {
       }
     }
 
-    if (action === TaskAction.SYNC || action === TaskAction.PUSH) {
+    if (doPush) {
       const aheadResult = gitSync(`rev-list --count origin/${branch}..${branch}`, repoPath, GIT_TIMEOUT, token);
       const aheadCount = aheadResult.success ? parseInt(aheadResult.stdout || '0', 10) : 0;
 
@@ -265,6 +287,46 @@ async function executeSyncTask(payload) {
 
   } catch (err) {
     return { success: false, error: err.message, logs };
+  }
+}
+
+async function executeCreateTask(payload) {
+  const { repoId, repoName, repoPath, remote, token, githubUser, description } = payload;
+  const remoteUrl = `https://github.com/${remote}.git`;
+
+  if (fs.existsSync(repoPath) && isGitRepo(repoPath)) {
+    return { success: false, error: `Repository already exists at: ${repoPath}` };
+  }
+
+  try {
+    fs.mkdirSync(repoPath, { recursive: true });
+    if (fs.readdirSync(repoPath).length === 0) {
+      fs.writeFileSync(path.join(repoPath, 'README.md'), `# ${repoName}\n\n${description || ''}\n`);
+    }
+
+    const init = gitSync(['init'], repoPath, GIT_TIMEOUT, token);
+    if (!init.success) return { success: false, error: 'git init failed', details: init.stderr };
+
+    gitSync(['config', 'user.email', GIT_USER_EMAIL], repoPath, GIT_TIMEOUT, token);
+    gitSync(['config', 'user.name', GIT_USER_NAME], repoPath, GIT_TIMEOUT, token);
+
+    const addRemote = gitSync(['remote', 'add', 'origin', remoteUrl], repoPath, GIT_TIMEOUT, token);
+    if (!addRemote.success) return { success: false, error: 'Failed to add remote', details: addRemote.stderr };
+
+    const add = gitSync(['add', '-A'], repoPath, GIT_TIMEOUT, token);
+    if (!add.success) return { success: false, error: 'git add failed', details: add.stderr };
+
+    const commit = gitSync(['commit', '-m', 'Initial commit'], repoPath, GIT_TIMEOUT, token);
+    if (!commit.success) return { success: false, error: 'Initial commit failed', details: commit.stderr };
+
+    const branch = getBranch(repoPath, token);
+    const push = gitSync(['push', '-u', 'origin', branch], repoPath, GIT_LONG_TIMEOUT, token);
+    if (!push.success) return { success: false, error: 'Push failed', details: push.stderr };
+
+    const status = await getRepoStatusInternal(repoPath, token, remote);
+    return { success: true, status, branch };
+  } catch (err) {
+    return { success: false, error: err.message };
   }
 }
 
@@ -393,11 +455,20 @@ function handleMessage(msg) {
   const correlationId = msg.correlationId;
 
   switch (msg.type) {
+    case MessageType.AGENT_INFO:
+      if (msg.payload && msg.payload.nodeId) {
+        nodeId = msg.payload.nodeId;
+        log('info', 'Registered as node', { nodeId, name: msg.payload.name });
+      }
+      break;
+
     case MessageType.HEARTBEAT:
       sendMessage(MessageType.HEARTBEAT_ACK, { nodeId, timestamp: Date.now() }, correlationId);
       break;
 
     case MessageType.SYNC_REPO:
+    case MessageType.CLONE_REPO:
+    case MessageType.CREATE_REPO:
     case MessageType.FETCH_REPO:
     case MessageType.PULL_REPO:
     case MessageType.PUSH_REPO:
@@ -468,7 +539,11 @@ async function handleTask(type, payload, correlationId) {
       case MessageType.FETCH_REPO:
       case MessageType.PULL_REPO:
       case MessageType.PUSH_REPO:
+      case MessageType.CLONE_REPO:
         result = await executeSyncTask(payload);
+        break;
+      case MessageType.CREATE_REPO:
+        result = await executeCreateTask(payload);
         break;
       case MessageType.GET_STATUS:
         result = await executeStatusTask(payload);
