@@ -87,14 +87,36 @@ router.get('/create', async (req, res) => {
 
 router.post('/create', async (req, res) => {
   const { repoName, description, isPrivate, localPath, groupName, accountId } = req.body;
+  const agentId = req.body.agentId ? parseInt(req.body.agentId, 10) : null;
+
+  let targetNode = null;
+  if (agentId) {
+    try {
+      const [n] = await pool.query('SELECT * FROM nodes WHERE id = ? AND user_id = ?', [agentId, req.session.user.id]);
+      if (!n) {
+        req.flash('error', 'Geselecteerde agent bestaat niet.');
+        return res.redirect('/repos/create');
+      }
+      if (n.status !== 'online') {
+        req.flash('error', `Agent "${n.name}" is offline.`);
+        return res.redirect('/repos/create');
+      }
+      targetNode = n;
+    } catch (err) {
+      req.flash('error', 'Agent selectie mislukt.');
+      return res.redirect('/repos/create');
+    }
+  }
 
   if (!repoName || !localPath) {
     req.flash('error', 'Repository naam en lokaal pad zijn verplicht.');
     return res.redirect('/repos/create');
   }
 
-  if (!isWithinRoots(path.resolve(localPath), BROWSE_ROOTS)) {
-    req.flash('error', 'Het opgegeven pad valt buiten de toegestane mappen.');
+  // Pad-controle geldt alleen voor de server-modus; bij een gekozen agent is
+  // het pad op de doel-machine en moet dit niet op de server gecontroleerd worden.
+  if (!targetNode && !isWithinRoots(path.resolve(localPath), BROWSE_ROOTS)) {
+    req.flash('error', `Het opgegeven pad valt buiten de toegestane mappen op de server (${BROWSE_ROOTS.join(', ')}). Kies een agent als doel óf gebruik een pad binnen deze mappen.`);
     return res.redirect('/repos/create');
   }
 
@@ -128,21 +150,6 @@ router.post('/create', async (req, res) => {
       return res.redirect('/repos/settings');
     }
 
-    const agentId = req.body.agentId ? parseInt(req.body.agentId, 10) : null;
-    let targetNode = null;
-    if (agentId) {
-      const [n] = await pool.query('SELECT * FROM nodes WHERE id = ? AND user_id = ?', [agentId, req.session.user.id]);
-      if (!n) {
-        req.flash('error', 'Geselecteerde agent bestaat niet.');
-        return res.redirect('/repos/create');
-      }
-      if (n.status !== 'online') {
-        req.flash('error', `Agent "${n.name}" is offline.`);
-        return res.redirect('/repos/create');
-      }
-      targetNode = n;
-    }
-
     const created = await apiRequest('POST', '/user/repos', token, {
       name: repoName,
       description: description || `Repo: ${repoName}`,
@@ -151,7 +158,10 @@ router.post('/create', async (req, res) => {
 
     // Aanmaken op een agent (doel-machine) i.p.v. lokaal op de server
     if (targetNode) {
-      const agentPath = path.resolve(path.join(localPath, repoName));
+      // Pad NIET op de server resolven: het is een pad op de doel-machine.
+      // path.resolve() op een Windows-pad (D:\...) zou hier onzin geven.
+      const sep = targetNode.platform === 'windows' ? '\\' : '/';
+      const agentPath = String(localPath || '').replace(/[\\/]+$/, '') + sep + repoName;
       const repoRes = await pool.query(
         'INSERT INTO repos (user_id, account_id, name, path, remote, group_name) VALUES (?, ?, ?, ?, ?, ?)',
         [req.session.user.id, account_id_for_repo, repoName, agentPath, `${githubUser}/${repoName}`, groupName || '']
