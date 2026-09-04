@@ -1,5 +1,5 @@
 @echo off
-REM MindGit Agent - Windows Installer  (v2)
+REM MindGit Agent - Windows Installer  (v2.1)
 REM Run as Administrator for system-wide install, or without for user install
 REM
 REM Usage:
@@ -12,6 +12,7 @@ REM      downloaded from COORDINATOR_URL. Requires Windows 10 1803+ (tar + curl)
 
 setlocal enabledelayedexpansion
 
+echo [VERSION] install-windows.bat v2.1
 echo.
 echo   MindGit Agent - Windows Installer
 echo.
@@ -62,14 +63,30 @@ if %errorlevel% neq 0 (
     exit /b 1
 )
 
-for /f "tokens=2 delims=v" %%a in ('node --version') do set NODE_VERSION=%%a
-for /f "tokens=1 delims=." %%a in ("%NODE_VERSION%") do set NODE_MAJOR=%%a
-if %NODE_MAJOR% lss 18 (
-    echo [ERROR] Node.js 18+ required. Current version: %NODE_VERSION%
-    pause
-    exit /b 1
-)
+REM Read node version without for/f-inline-commands (more robust).
+set "NODE_VERSION="
+set "NODE_MAJOR="
+node --version > "%TEMP%\mindgit-nodever.txt" 2>nul
+if exist "%TEMP%\mindgit-nodever.txt" set /p NODE_VERSION=< "%TEMP%\mindgit-nodever.txt"
+if exist "%TEMP%\mindgit-nodever.txt" del "%TEMP%\mindgit-nodever.txt" >nul 2>&1
+set "NODE_VERSION=%NODE_VERSION:v=%"
+if not defined NODE_VERSION goto :NODE_VERSION_UNKNOWN
+for /f "tokens=1 delims=." %%a in ("%NODE_VERSION%") do set "NODE_MAJOR=%%a"
+if not defined NODE_MAJOR goto :NODE_VERSION_UNKNOWN
+if %NODE_MAJOR% lss 18 goto :NODE_TOO_OLD
 echo [OK] Node.js %NODE_VERSION% found
+goto :NODE_CHECK_DONE
+
+:NODE_TOO_OLD
+echo [ERROR] Node.js 18+ required. Current version: %NODE_VERSION%
+pause
+exit /b 1
+
+:NODE_VERSION_UNKNOWN
+echo [WARN] Could not determine Node.js version - skipping version check.
+goto :NODE_CHECK_DONE
+
+:NODE_CHECK_DONE
 
 where git >nul 2>nul
 if %errorlevel% neq 0 (
@@ -241,9 +258,12 @@ if %errorlevel% neq 0 (
     goto :SCHEDULED_TASK
 )
 echo [INFO] Installing as Windows Service...
-for /f "delims=" %%i in ('where node') do set "NODE_EXE=%%i"
+set "NODE_EXE="
+where node > "%TEMP%\mindgit-node.txt" 2>nul
+if exist "%TEMP%\mindgit-node.txt" set /p NODE_EXE=< "%TEMP%\mindgit-node.txt"
+if exist "%TEMP%\mindgit-node.txt" del "%TEMP%\mindgit-node.txt" >nul 2>&1
 if not defined NODE_EXE set "NODE_EXE=node"
-nssm install MindGitAgent "!NODE_EXE!" "%INSTALL_DIR%\index.js" >nul 2>&1
+nssm install MindGitAgent "%NODE_EXE%" "%INSTALL_DIR%\index.js" >nul 2>&1
 nssm set MindGitAgent AppDirectory "%INSTALL_DIR%" >nul 2>&1
 nssm set MindGitAgent AppEnvironmentExtra COORDINATOR_URL=%COORDINATOR_URL% NODE_KEY=%NODE_KEY% >nul 2>&1
 nssm set MindGitAgent Start SERVICE_AUTO_START >nul 2>&1
