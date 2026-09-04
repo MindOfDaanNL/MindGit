@@ -45,6 +45,18 @@
     </form>
   </div>
 
+  <div class="form-card" style="margin-top:20px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+      <h2><%= t('nodes.agentDownloads') || 'Agent downloaden' %></h2>
+    </div>
+    <p class="help-text" style="margin-bottom:12px;"><%- t('nodes.downloadHint') || 'Download dit bestand op de doel-machine en draai: <code>install-windows.bat --coordinator=&lt;url&gt; --node-key=JOUW_NODE_KEY</code>' %></p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+      <a class="btn btn-primary" href="/agent/scripts/install-windows.bat" download><%= t('nodes.downloadWindows') || 'Windows installatiescript (.bat)' %></a>
+      <a class="btn btn-secondary" href="/agent/scripts/install-linux.sh" download><%= t('nodes.downloadLinux') || 'Linux/macOS installatiescript (.sh)' %></a>
+      <a class="btn btn-secondary" href="/agent/download"><%= t('nodes.downloadPackage') || 'Agent-pakket (tar.gz)' %></a>
+    </div>
+  </div>
+
   <% if (nodes.length === 0) { %>
   <div class="empty-state" style="padding:40px 20px;text-align:center;">
     <div class="empty-icon" style="font-size:48px;margin-bottom:16px;">&#128421;</div>
