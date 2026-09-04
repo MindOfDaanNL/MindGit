@@ -164,7 +164,7 @@ router.post('/create', async (req, res) => {
 
     const absolutePath = path.resolve(path.join(localPath, repoName));
     if (!isWithinRoots(absolutePath, BROWSE_ROOTS)) {
-      req.flash('error', 'Doelpad valt buiten de toegestane mappen.');
+      req.flash('error', `Doelpad buiten de toegestane mappen op de server (${BROWSE_ROOTS.join(', ')}). Kies hierboven een agent als doel óf gebruik een pad binnen deze mappen.`);
       return res.redirect('/repos/create');
     }
 
@@ -725,7 +725,7 @@ router.get('/nodes/:id/browse', async (req, res) => {
     if (node.status !== 'online') return res.status(409).json({ error: 'Node is offline.' });
 
     const { MessageType, createBrowsePayload } = require('../agent/lib/agent-protocol');
-    const result = await dispatchQueryToNode(node.id, MessageType.BROWSE_DIR, { ...createBrowsePayload(req.query.path || ''), base: node.default_path || '' });
+    const result = await dispatchQueryToNode(node.id, MessageType.BROWSE_DIR, { ...createBrowsePayload(req.query.path || ''), base: node.default_path || '' }, 8000);
     if (!result.success) return res.status(502).json({ error: result.error || 'Node niet bereikbaar.' });
     res.json(result);
   } catch (err) {

@@ -782,7 +782,7 @@ router.get('/nodes/:id/browse', isApiAuth, async (req, res) => {
     if (node.status !== 'online') return res.status(409).json(apiErr('Node is offline.', 'NODE_OFFLINE'));
     const { MessageType, createBrowsePayload } = require('../agent/lib/agent-protocol');
     const { dispatchQueryToNode } = require('../lib/sync-orchestrator');
-    const result = await dispatchQueryToNode(node.id, MessageType.BROWSE_DIR, { ...createBrowsePayload(req.query.path || ''), base: node.default_path || '' });
+    const result = await dispatchQueryToNode(node.id, MessageType.BROWSE_DIR, { ...createBrowsePayload(req.query.path || ''), base: node.default_path || '' }, 8000);
     if (!result.success) return res.status(502).json(apiErr(result.error || 'Node niet bereikbaar.', 'NODE_ERROR'));
     res.json(apiOk(result));
   } catch (err) {
