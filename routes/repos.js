@@ -36,6 +36,7 @@ const { sendNotification } = require('../lib/notify');
 const { apiRequest } = require('../lib/github-api');
 const { logSync } = require('../lib/db-helpers');
 const { GIT_TIMEOUT, GIT_LONG_TIMEOUT } = require('../lib/constants');
+const { isRepoLocal, getOnlineNodeForRepo, nodeRepoStatus } = require('../lib/node-repo');
 
 const router = express.Router();
 
@@ -44,6 +45,17 @@ const syncLimiter = require('express-rate-limit')({
   max: 30,
   message: 'Te veel sync requests, probeer later opnieuw.',
 });
+
+// Status voor een repo: node-only repo's (pad bestaat niet op de server) halen
+// hun status bij een online node, de rest lokaal zoals voorheen.
+async function repoStatusWithNode(pool, repo) {
+  if (!isRepoLocal(repo)) {
+    const st = await nodeRepoStatus(pool, repo.id);
+    if (st) return st;
+  }
+  const { token } = await getRepoToken(pool, repo);
+  return getRepoStatusAsync(repo.path, token);
+}
 
 // --- Routes ---------------------------------------------------------------
 
@@ -54,8 +66,7 @@ router.get('/', async (req, res) => {
     const accountById = new Map(accounts.map((a) => [a.id, a]));
 
     const enriched = await Promise.all(repos.map(async (r) => {
-      const { token } = await getRepoToken(pool, r);
-      const st = await getRepoStatusAsync(r.path, token);
+      const st = await repoStatusWithNode(pool, r);
       const account = r.account_id ? accountById.get(r.account_id) : null;
       return { ...r, ...st, account };
     }));
@@ -293,6 +304,14 @@ router.post('/sync-all', syncLimiter, async (req, res) => {
     let ok = 0, fail = 0;
 
     for (const repo of repos) {
+      if (!isRepoLocal(repo)) {
+        const nodeId = await getOnlineNodeForRepo(pool, repo.id);
+        if (nodeId) {
+          await scheduleSyncForNodeRepo(nodeId, repo.id, 'sync', commitMessage, 5);
+          ok++;
+          continue;
+        }
+      }
       const { token } = await getRepoToken(pool, repo);
       const result = await syncRepo(repo, token, { io, log: logSync, commitMessage });
       if (io) {
@@ -320,9 +339,19 @@ router.post('/sync/:id', syncLimiter, async (req, res) => {
     const [repo] = await pool.query('SELECT * FROM repos WHERE id = ? AND user_id = ?', [req.params.id, req.session.user.id]);
     if (!repo) return res.status(404).json({ error: 'Repo niet gevonden' });
 
-    const { token } = await getRepoToken(pool, repo);
     const io = req.app.get('io');
     const { commitMessage } = req.body;
+
+    if (!isRepoLocal(repo)) {
+      const nodeId = await getOnlineNodeForRepo(pool, repo.id);
+      if (nodeId) {
+        await scheduleSyncForNodeRepo(nodeId, repo.id, 'sync', commitMessage, 5);
+        if (io) io.to(`repo-${repo.id}`).emit('sync-log', { msg: 'Sync naar node gepland', type: 'info' });
+        return res.json({ ok: true, queued: true, nodeId });
+      }
+    }
+
+    const { token } = await getRepoToken(pool, repo);
     const result = await syncRepo(repo, token, { io, log: logSync, commitMessage });
     if (io) {
       const st = getRepoStatus(repo.path, token);
@@ -346,9 +375,8 @@ router.get('/status/:id', async (req, res) => {
     const [repo] = await pool.query('SELECT * FROM repos WHERE id = ? AND user_id = ?', [req.params.id, req.session.user.id]);
     if (!repo) return res.status(404).json({ error: 'Repo niet gevonden' });
 
-    const { token } = await getRepoToken(pool, repo);
-    const status = getRepoStatus(repo.path, token);
-    const data = getRepoData(repo.path);
+    const status = await repoStatusWithNode(pool, repo);
+    const data = isRepoLocal(repo) ? getRepoData(repo.path) : { gitStatus: '', changedFiles: '', logEntries: '' };
     const cleanRemote = require('../lib/git').cleanRemoteUrl(status.remote);
     status.remote = cleanRemote;
 
@@ -366,8 +394,7 @@ router.get('/refresh', async (req, res) => {
     const accountById = new Map(accounts.map((a) => [a.id, a]));
 
     const enriched = await Promise.all(repos.map(async (r) => {
-      const { token } = await getRepoToken(pool, r);
-      const st = await getRepoStatusAsync(r.path, token);
+      const st = await repoStatusWithNode(pool, r);
       const account = r.account_id ? accountById.get(r.account_id) : null;
       return {
         id: r.id, name: r.name, path: r.path, remote: r.remote, group_name: r.group_name || '',
@@ -390,9 +417,8 @@ router.get('/view/:id', async (req, res) => {
       return res.redirect('/repos');
     }
 
-    const { token } = await getRepoToken(pool, repo);
-    const status = getRepoStatus(repo.path, token);
-    const data = getRepoData(repo.path);
+    const status = await repoStatusWithNode(pool, repo);
+    const data = isRepoLocal(repo) ? getRepoData(repo.path) : { gitStatus: '', changedFiles: '', logEntries: '' };
 
     const logs = await pool.query(
       'SELECT * FROM sync_logs WHERE repo_id = ? ORDER BY created_at DESC LIMIT 50',

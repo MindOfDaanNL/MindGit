@@ -21,6 +21,7 @@ const { langList, isSupportedLang, DEFAULT_LANG } = require('../lib/i18n');
 const { apiRequest } = require('../lib/github-api');
 const { logSync } = require('../lib/db-helpers');
 const { GIT_TIMEOUT, GIT_LONG_TIMEOUT } = require('../lib/constants');
+const { isRepoLocal, getOnlineNodeForRepo, nodeRepoStatus, nodeRepoBranches, nodeSwitchBranch } = require('../lib/node-repo');
 
 const router = express.Router();
 
@@ -135,13 +136,23 @@ router.get('/auth/me', isApiAuth, (req, res) => {
 
 // --- Repos --------------------------------------------------------------
 
+// Status voor een repo: node-only repo's (pad bestaat niet op de server) halen
+// hun status bij een online node, de rest lokaal zoals voorheen.
+async function apiRepoStatus(pool, repo) {
+  if (!isRepoLocal(repo)) {
+    const st = await nodeRepoStatus(pool, repo.id);
+    if (st) return st;
+  }
+  const { token } = await getRepoToken(pool, repo);
+  return getRepoStatus(repo.path, token);
+}
+
 router.get('/repos', isApiAuth, async (req, res) => {
   try {
     const repos = await pool.query('SELECT * FROM repos WHERE user_id = ? ORDER BY group_name, name', [req.sessionUser.id]);
     const data = [];
     for (const r of repos) {
-      const { token } = await getRepoToken(pool, r);
-      const status = getRepoStatus(r.path, token);
+      const status = await apiRepoStatus(pool, r);
       data.push({
         ...r,
         ...status,
@@ -149,7 +160,7 @@ router.get('/repos', isApiAuth, async (req, res) => {
         behind_count: status.behindCount,
         ahead_count: status.aheadCount,
         branch: status.branch,
-        gitData: getRepoData(r.path),
+        gitData: isRepoLocal(r) ? getRepoData(r.path) : { gitStatus: '', changedFiles: '', logEntries: '' },
       });
     }
     res.json(apiOk(data));
@@ -163,9 +174,8 @@ router.get('/repos/:id', isApiAuth, async (req, res) => {
     const [repo] = await pool.query('SELECT * FROM repos WHERE id = ? AND user_id = ?', [req.params.id, req.sessionUser.id]);
     if (!repo) return res.status(404).json(apiErr('Repository niet gevonden.', 'NOT_FOUND'));
 
-    const { token } = await getRepoToken(pool, repo);
-    const status = getRepoStatus(repo.path, token);
-    const data = getRepoData(repo.path);
+    const status = await apiRepoStatus(pool, repo);
+    const data = isRepoLocal(repo) ? getRepoData(repo.path) : { gitStatus: '', changedFiles: '', logEntries: '' };
     const logs = await pool.query(
       'SELECT * FROM sync_logs WHERE repo_id = ? ORDER BY created_at DESC LIMIT 50',
       [req.params.id]
@@ -191,11 +201,10 @@ router.get('/repos/:id/status', isApiAuth, async (req, res) => {
     const [repo] = await pool.query('SELECT * FROM repos WHERE id = ? AND user_id = ?', [req.params.id, req.sessionUser.id]);
     if (!repo) return res.status(404).json(apiErr('Repository niet gevonden.', 'NOT_FOUND'));
 
-    const { token } = await getRepoToken(pool, repo);
-    const status = getRepoStatus(repo.path, token);
+    const status = await apiRepoStatus(pool, repo);
 
     res.json(apiOk({
-      is_git_repo: true,
+      is_git_repo: status.status !== 'no-git',
       branch: status.branch || '',
       changes: status.changes || 0,
       has_uncommitted: (status.changes || 0) > 0,
@@ -363,9 +372,18 @@ router.post('/repos/:id/sync', isApiAuth, async (req, res) => {
     const [repo] = await pool.query('SELECT * FROM repos WHERE id = ? AND user_id = ?', [req.params.id, req.sessionUser.id]);
     if (!repo) return res.status(404).json(apiErr('Repository niet gevonden.', 'NOT_FOUND'));
 
-    const { token } = await getRepoToken(pool, repo);
     const io = req.app.get('io');
     const { commitMessage } = req.body;
+
+    if (!isRepoLocal(repo)) {
+      const nodeId = await getOnlineNodeForRepo(pool, repo.id);
+      if (nodeId) {
+        await scheduleSyncForNodeRepo(nodeId, repo.id, 'sync', commitMessage, 5);
+        return res.json(apiOk({ ok: true, queued: true, nodeId }));
+      }
+    }
+
+    const { token } = await getRepoToken(pool, repo);
     const result = await syncRepo(repo, token, { io, log: logSync, commitMessage });
 
     res.json(apiOk(result));
@@ -380,6 +398,11 @@ router.get('/repos/:id/branches', isApiAuth, async (req, res) => {
   try {
     const [repo] = await pool.query('SELECT * FROM repos WHERE id = ? AND user_id = ?', [req.params.id, req.sessionUser.id]);
     if (!repo) return res.status(404).json(apiErr('Repository niet gevonden.', 'NOT_FOUND'));
+
+    if (!isRepoLocal(repo)) {
+      const nodeBranches = await nodeRepoBranches(pool, repo.id);
+      if (nodeBranches) return res.json(apiOk(nodeBranches));
+    }
 
     const list = git('branch -a', repo.path);
     const branches = (list || '').split('\n').map((b) => b.replace(/^\*?\s*/, '').trim()).filter(Boolean);
@@ -396,6 +419,11 @@ router.post('/repos/:id/branches/switch', isApiAuth, async (req, res) => {
   try {
     const [repo] = await pool.query('SELECT * FROM repos WHERE id = ? AND user_id = ?', [req.params.id, req.sessionUser.id]);
     if (!repo) return res.status(404).json(apiErr('Repository niet gevonden.', 'NOT_FOUND'));
+
+    if (!isRepoLocal(repo)) {
+      const result = await nodeSwitchBranch(pool, repo.id, branch);
+      if (result) return res.json(apiOk(result));
+    }
 
     const output = git(['checkout', branch], repo.path);
     if (output === null) {
