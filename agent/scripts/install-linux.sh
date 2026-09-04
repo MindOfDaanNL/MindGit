@@ -1,6 +1,6 @@
 #!/bin/bash
 # MindGit Agent - Linux/macOS Installer
-# Run with: curl -fsSL https://raw.githubusercontent.com/MindOfDaanNL/MindGit/main/agent/scripts/install-linux.sh | bash
+# Run with: curl -fsSL https://minddev.nl/agent/scripts/install-linux.sh | bash -s -- --coordinator=https://minddev.nl --node-key=JOUW_KEY
 # Or download and run: bash install-linux.sh
 
 set -euo pipefail
