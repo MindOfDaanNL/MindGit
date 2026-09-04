@@ -196,6 +196,16 @@ default https://minddev.nl), `README.md`, `Docs/README.md`, `Docs/nodes.md`, `vi
   en de browse (web + API) gebruikt `default_path` als root van de agent (`payload.base` →
   `executeBrowseTask`). Getest: default=/opt start daar, erbuiten = "Toegang geweigerd".
   **Niet gecommit.**
+- [x] **Fix create-op-agent** — de vroege server-`BROWSE_ROOTS`-check draaide óók voor
+  agent-creates (fout "pad valt buiten"); nu wordt de agent eerst bepaald en de check
+  overgeslagen. Ook: agent-pad wordt niet meer `path.resolve`d op de server (was de
+  `/root/projecten/MindGit/D:\...` bug). **Niet gecommit.**
+- [x] **Agent auto-update** — agent checkt bij start + elk uur (`UPDATE_INTERVAL`, default
+  1u) de publieke GitHub repo (`UPDATE_REPO` default `MindOfPersonal/MindGit_agent`,
+  `UPDATE_BRANCH`, `UPDATE_PATH`) op `package.json`-versie; nieuwer → download
+  index.js/package.json/package-lock.json/lib/agent-protocol.js, overschrijven, herstart.
+  Getest met mock-server (1.0.0 → 1.1.0 update + herstart). Installer-.env-templates +
+  `Docs/nodes.md` bijgewerkt. **Niet gecommit.**
 - [x] **Installers** — install-windows.bat v2.4 / install-linux.sh: interactieve prompts
   (map, coordinator default `https://minddev.nl`), download retry + gzip-validatie, CRLF.
 - [ ] **Agent op de doel-machines bijwerken** (Windows-node + Linux-node): de geïnstalleerde

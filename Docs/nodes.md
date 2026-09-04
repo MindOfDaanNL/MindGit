@@ -228,6 +228,36 @@ draait.
 
 ---
 
+## Auto-update van de agent
+
+De agent kan zichzelf bijwerken vanuit een (publieke) GitHub repo. Hij checkt bij
+**elke start** en daarna **elk uur** of er een nieuwere versie klaarstaat.
+
+Instellen in het `.env` van de agent:
+
+```
+# Publieke GitHub repo met de agent-bestanden
+UPDATE_REPO=MindOfPersonal/MindGit_agent
+UPDATE_BRANCH=main
+# UPDATE_PATH=agent            # als de bestanden in een submap staan
+# UPDATE_INTERVAL=3600000      # check-interval in ms (default 1 uur)
+```
+
+**Hoe het werkt:**
+- De agent leest zijn eigen `package.json`-versie en vergelijkt die met
+  `package.json` in de repo (`raw.githubusercontent.com`).
+- Staat er een **hogere** versie in de repo, dan downloadt de agent
+  `index.js`, `package.json`, `package-lock.json` en `lib/agent-protocol.js`,
+  schrijft ze over de lokale bestanden heen en herstart zichzelf.
+- De service (systemd / nssm / PM2) start de agent daarna automatisch opnieuw.
+
+> ⚠️ **Belangrijk:** zet in de repo alleen vertrouwde code. De agent voert wat er
+> in die repo staat direct uit. En vergeet niet het `version`-veld in
+> `package.json` **op te hogen** bij elke wijziging — anders ziet de agent geen
+> verschil.
+
+---
+
 ## Veiligheid
 
 - De **node-key** wordt alleen als SHA-256-hash opgeslagen; de server kan hem niet

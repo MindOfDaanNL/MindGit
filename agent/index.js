@@ -41,6 +41,12 @@ const GIT_LONG_TIMEOUT = parseInt(process.env.GIT_LONG_TIMEOUT || '30000', 10);
 const GIT_USER_EMAIL = 'mindframework@auto.sync';
 const GIT_USER_NAME = 'MindFramework Auto-Sync';
 
+// Auto-update: agent controleert deze (publieke) GitHub repo op updates.
+const UPDATE_REPO = process.env.UPDATE_REPO || 'MindOfPersonal/MindGit_agent';
+const UPDATE_BRANCH = process.env.UPDATE_BRANCH || 'main';
+const UPDATE_PATH = process.env.UPDATE_PATH || ''; // submap in de repo (bv. 'agent')
+const UPDATE_INTERVAL = parseInt(process.env.UPDATE_INTERVAL || '3600000', 10); // 1 uur
+
 let coordinatorUrl = process.env.COORDINATOR_URL || 'http://localhost:3050';
 let nodeKey = process.env.NODE_KEY;
 let nodeId = null;
@@ -785,6 +791,106 @@ function setupSignalHandlers() {
   });
 }
 
+// --- Auto-update vanuit een (publieke) GitHub repo -------------------------
+
+function getLocalVersion() {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8'));
+    return pkg.version || '';
+  } catch {
+    return '';
+  }
+}
+
+function remoteRawUrl(file) {
+  const prefix = UPDATE_PATH ? UPDATE_PATH.replace(/^\/+|\/+$/g, '') + '/' : '';
+  return `https://raw.githubusercontent.com/${UPDATE_REPO}/${UPDATE_BRANCH}/${prefix}${file}`;
+}
+
+function fetchRaw(url) {
+  return new Promise((resolve) => {
+    const mod = url.startsWith('https:') ? https : http;
+    const req = mod.get(url, { timeout: 10000 }, (res) => {
+      if (res.statusCode !== 200) {
+        res.resume();
+        return resolve(null);
+      }
+      let data = '';
+      res.setEncoding('utf8');
+      res.on('data', (c) => { data += c; });
+      res.on('end', () => resolve(data));
+    });
+    req.on('error', () => resolve(null));
+    req.on('timeout', () => { req.destroy(); resolve(null); });
+  });
+}
+
+function compareVersions(a, b) {
+  const pa = String(a || '0').split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = String(b || '0').split('.').map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const x = pa[i] || 0;
+    const y = pb[i] || 0;
+    if (x !== y) return x > y ? 1 : -1;
+  }
+  return 0;
+}
+
+async function applyUpdate(remoteVersion) {
+  const files = ['index.js', 'package.json', 'package-lock.json', 'lib/agent-protocol.js'];
+  let updated = 0;
+  for (const file of files) {
+    const content = await fetchRaw(remoteRawUrl(file));
+    if (content === null) {
+      log('warn', 'Update: bestand niet te downloaden', { file });
+      continue;
+    }
+    try {
+      const dest = path.join(__dirname, file);
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      const tmp = dest + '.update.tmp';
+      fs.writeFileSync(tmp, content);
+      fs.renameSync(tmp, dest);
+      updated++;
+      log('info', 'Update: bestand bijgewerkt', { file });
+    } catch (err) {
+      log('warn', 'Update: schrijven mislukt', { file, error: err.message });
+    }
+  }
+  if (updated > 0) {
+    log('info', `Update toegepast (v${remoteVersion}), agent herstart...`);
+    // systemd/nssm/PM2 herstarten de agent automatisch (Restart=always e.d.)
+    setTimeout(() => process.exit(1), 500);
+  }
+}
+
+async function checkForUpdates() {
+  try {
+    const local = getLocalVersion();
+    const pkgRaw = await fetchRaw(remoteRawUrl('package.json'));
+    if (pkgRaw === null) {
+      log('warn', 'Update-check mislukt: remote package.json niet bereikbaar', { repo: UPDATE_REPO, branch: UPDATE_BRANCH });
+      return;
+    }
+    let remote = '';
+    try { remote = JSON.parse(pkgRaw).version || ''; } catch { /* ongeldige JSON */ }
+    log('info', 'Update-check', { local: local || 'onbekend', remote: remote || 'onbekend', repo: UPDATE_REPO });
+    if (!remote) return;
+    if (compareVersions(remote, local) > 0) {
+      log('info', 'Nieuwe versie beschikbaar', { local, remote });
+      await applyUpdate(remote);
+    }
+  } catch (err) {
+    log('warn', 'Update-check fout', { error: err.message });
+  }
+}
+
+function scheduleUpdateChecks() {
+  // Eerste check kort na opstarten (ook bij elke herstart), daarna elk uur.
+  setTimeout(checkForUpdates, 10000);
+  setInterval(checkForUpdates, UPDATE_INTERVAL);
+}
+
 function main() {
   console.log('╔══════════════════════════════════════════╗');
   console.log('║     MindGit Agent v1.0                   ║');
@@ -805,6 +911,7 @@ function main() {
 
   setupSignalHandlers();
   connect();
+  scheduleUpdateChecks();
 }
 
 main();
