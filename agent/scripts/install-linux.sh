@@ -26,6 +26,7 @@ print_error() { echo -e "${RED}[ERROR]${NC} $1"; }
 
 # Check if running as root for system install
 SYSTEM_INSTALL=false
+DIR_GIVEN=false
 if [[ $EUID -eq 0 ]]; then
     SYSTEM_INSTALL=true
     INSTALL_DIR="/opt/mindgit-agent"
@@ -53,6 +54,7 @@ for arg in "$@"; do
             INSTALL_DIR="$HOME/.local/share/mindgit-agent"
             ;;
         --dir=*)
+            DIR_GIVEN=true
             INSTALL_DIR="${arg#*=}"
             ;;
         --coordinator=*)
@@ -108,6 +110,20 @@ if ! command -v npm &> /dev/null; then
 fi
 print_ok "npm found"
 
+# Interactieve prompts (alleen bij een echte terminal, niet bij curl | bash).
+if [[ -t 0 ]]; then
+    if [[ "$DIR_GIVEN" != true ]]; then
+        read -rp "Install directory [default: $INSTALL_DIR]: " INPUT_DIR
+        if [[ -n "$INPUT_DIR" ]]; then INSTALL_DIR="$INPUT_DIR"; fi
+    fi
+    if [[ -z "${COORDINATOR_URL:-}" ]]; then
+        read -rp "Coordinator URL (e.g. https://minddev.nl): " COORDINATOR_URL
+    fi
+    if [[ -z "${NODE_KEY:-}" ]]; then
+        read -rp "Node key (from dashboard, Nodes > Add Node): " NODE_KEY
+    fi
+fi
+
 print_info "Installing to: $INSTALL_DIR"
 
 # Create install directory
@@ -129,9 +145,28 @@ else
         exit 1
     fi
     print_info "Downloading agent package from $COORDINATOR_URL/agent/download ..."
-    curl -fsSL "$COORDINATOR_URL/agent/download" -o /tmp/mindgit-agent.tar.gz
-    tar -xzf /tmp/mindgit-agent.tar.gz -C "$INSTALL_DIR"
-    rm -f /tmp/mindgit-agent.tar.gz
+    TGZ=/tmp/mindgit-agent.tar.gz
+    ok=false
+    for attempt in 1 2 3; do
+        rm -f "$TGZ"
+        curl -fsSL "$COORDINATOR_URL/agent/download" -o "$TGZ"
+        # Validatie: een tar.gz begint met 0x1f 0x8b. Een foutpagina (bijv. 502
+        # tijdens een server-herstart) is HTML en zou tar laten crashen.
+        if [ -s "$TGZ" ] && [ "$(head -c 2 "$TGZ")" = "$(printf '\x1f\x8b')" ]; then
+            ok=true
+            break
+        fi
+        print_warn "Download ongeldig (poging $attempt/3) - server was misschien aan het herstarten..."
+        sleep 2
+    done
+    if [ "$ok" != true ]; then
+        print_error "Kon een geldig agent-pakket niet downloaden van $COORDINATOR_URL."
+        print_info "Check dat de server draait en bereikbaar is (https://minddev.nl/agent/download)."
+        rm -f "$TGZ"
+        exit 1
+    fi
+    tar -xzf "$TGZ" -C "$INSTALL_DIR"
+    rm -f "$TGZ"
     print_ok "Agent package downloaded and extracted"
 fi
 

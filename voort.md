@@ -118,8 +118,13 @@ git commit -m "feat(nodes): agent leest .env zelf, install-windows.bat zelfstand
 `agent/index.js`, `agent/scripts/install-linux.sh`, `.env.example`
 
 **Gewijzigd (sessie 2, 4 sep — nog NIET gecommit):**
-`agent/index.js` (.env-loader), `agent/scripts/install-windows.bat` (herschreven:
-zelfstandig download-scenario), `README.md`, `Docs/README.md`, `Docs/nodes.md`
+`agent/index.js` (.env-loader + read-only queries naast sync), `agent/scripts/install-windows.bat`
+(v2.2, CRLF), `README.md`, `Docs/README.md`, `Docs/nodes.md`, `views/nodes.ejs`
+(download-knoppen), `lib/i18n.js`, `lib/sync-orchestrator.js` (dispatchQueryToNode),
+`routes/repos.js`, `routes/api.js` (node-routing voor status/sync/branches)
+
+**Nieuw (sessie 2, 4 sep — nog NIET gecommit):**
+`lib/node-repo.js`, `.gitattributes`
 
 **Verplaatst:**
 `lib/agent-protocol.js` → `agent/lib/agent-protocol.js` (D = verwijderd in git status)
@@ -160,14 +165,28 @@ zelfstandig download-scenario), `README.md`, `Docs/README.md`, `Docs/nodes.md`
 - [x] **Agent leest nu zelf `.env`** (minimale loader in `agent/index.js`, geen
   dotenv-dependency) — voorheen werkte `.env` alleen via systemd/nssm; handmatig
   starten negeerde het. Getest: agent pakt `COORDINATOR_URL` uit `.env`. **Niet gecommit.**
-- [ ] Productie-server draait weer via PM2 (id 13, was herstart door auto-sync) —
-  even checken dat hij de nieuwste code draait (`pm2 restart MindGit`).
+- [x] **Install-windows.bat v2.2** — CRLF geforceerd via `.gitattributes`, versie-banner,
+  geen blok-constructies/`for /f`-inline-commando's in de kritieke secties, interactieve
+  prompts voor coordinator/node-key als args niet aankomen (PowerShell-issue). **Niet gecommit.**
+- [x] **Download-knoppen op Nodes-pagina** (`views/nodes.ejs` + i18n): `.bat`, `.sh` en
+  `tar.gz` rechtstreeks uit `agent/scripts`. **Niet gecommit.**
+- [x] **Node-only repo's in dashboard gefixt** — nieuw `lib/node-repo.js` + routing:
+  dashboard-status, repo-view, sync-knop, sync-all, branches en branch-switch gaan voor
+  repo's waarvan het pad NIET op de server bestaat via de online node
+  (`dispatchQueryToNode` in orchestrator, `get_status`/`get_branches`/`switch_branch`).
+  Agent mag read-only queries nu ook tijdens een lopende sync beantwoorden; coordinator
+  heeft retry bij "busy". Getest via API: repo 29 (MindTestje) status=clean branch=master,
+  branches, sync-queue. **Niet gecommit.**
+- [x] Productie-server draait weer via PM2 (id 13) met nieuwste code (`pm2 restart MindGit`).
 - [ ] Optioneel: de verloren commits `d194e5e`/`1c56630` via disk-recovery proberen
   (debugfs/extundelete op /dev/vda1, recent verwijderd) — waarschijnlijk triviaal.
 
-**Bekende afweging:** een repo die op een node wordt aangemaakt staat óók in de
-dashboard-tabel `repos` (path = node-pad). Lokale sync-knoppen op de server werken
-daarvoor niet (pad bestaat daar niet); node-sync werkt wel.
+**Bekende afweging (nu grotendeels opgelost):** een repo die op een node wordt
+aangemaakt staat óók in de dashboard-tabel `repos` (path = node-pad). Het dashboard
+routeert status/sync/branches nu naar de node als het pad niet op de server bestaat.
+Let op: de node-assignments hebben auto-sync actief (elke 15s een sync-taak); status-
+queries kunnen daardoor soms even "busy"/retry nodig hebben — de agent-update (read-only
+queries naast sync) zit in de repo maar moet op de doel-pc nog worden doorgevoerd.
 
 ---
 

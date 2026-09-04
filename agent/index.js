@@ -523,6 +523,20 @@ function handleMessage(msg) {
 }
 
 async function handleTask(type, payload, correlationId) {
+  // Read-only queries (status/branches) mogen naast een draaiende sync draaien,
+  // anders krijgt het dashboard steeds "Agent busy" terug.
+  if (type === MessageType.GET_STATUS || type === MessageType.GET_BRANCHES) {
+    try {
+      const result = type === MessageType.GET_STATUS
+        ? await executeStatusTask(payload)
+        : await executeBranchesTask(payload);
+      sendMessage(MessageType.TASK_COMPLETED, { repoId: payload.repoId, ...result }, correlationId);
+    } catch (err) {
+      sendMessage(MessageType.TASK_FAILED, { repoId: payload.repoId, error: err.message }, correlationId);
+    }
+    return;
+  }
+
   if (currentTask) {
     sendMessage(MessageType.TASK_FAILED, {
       repoId: payload.repoId,

@@ -1,5 +1,5 @@
 @echo off
-REM MindGit Agent - Windows Installer  (v2.2)
+REM MindGit Agent - Windows Installer  (v2.4)
 REM Run as Administrator for system-wide install, or without for user install
 REM
 REM Usage:
@@ -12,7 +12,7 @@ REM      downloaded from COORDINATOR_URL. Requires Windows 10 1803+ (tar + curl)
 
 setlocal enabledelayedexpansion
 
-echo [VERSION] install-windows.bat v2.2
+echo [VERSION] install-windows.bat v2.4
 echo.
 echo   MindGit Agent - Windows Installer
 echo.
@@ -123,6 +123,15 @@ if defined CUSTOM_DIR (
     )
 )
 
+REM Vraag interactief naar een eigen installatiemap (behalve bij --system/--dir).
+if not defined CUSTOM_DIR (
+    if not "%SYSTEM_INSTALL%"=="true" (
+        echo.
+        set /p CHOOSE_DIR="Install directory [default: %INSTALL_DIR%]: "
+        if defined CHOOSE_DIR set "INSTALL_DIR=%CHOOSE_DIR%"
+    )
+)
+
 echo [INFO] Installing to: %INSTALL_DIR%
 
 REM ---------------- Create install directory ----------------
@@ -134,20 +143,42 @@ if exist "%LOCAL_AGENT_INDEX%" goto :COPY_LOCAL
 if not defined COORDINATOR_URL goto :NO_SOURCE
 
 set "TGZ=%TEMP%\mindgit-agent.tar.gz"
-if exist "%TGZ%" del /q "%TGZ%"
+set "DL_ATTEMPT=0"
 
-echo [INFO] Downloading agent package from %COORDINATOR_URL%/agent/download ...
+:DL_RETRY
+set /a DL_ATTEMPT+=1
+if exist "%TGZ%" del /q "%TGZ%"
+echo [INFO] Downloading agent package from %COORDINATOR_URL%/agent/download ^(poging %DL_ATTEMPT%^) ...
 where curl >nul 2>nul
-if %errorlevel% equ 0 goto :DOWNLOAD_CURL
+if %errorlevel% equ 0 goto :DL_CURL
 
 REM Fallback for older Windows without curl.exe
 powershell -NoProfile -ExecutionPolicy Bypass -Command "(New-Object System.Net.WebClient).DownloadFile('%COORDINATOR_URL%/agent/download','%TGZ%')"
-if exist "%TGZ%" goto :EXTRACT
-goto :DOWNLOAD_FAIL
+goto :DL_VALIDATE
 
-:DOWNLOAD_CURL
+:DL_CURL
 curl -fsSL "%COORDINATOR_URL%/agent/download" -o "%TGZ%"
-if not exist "%TGZ%" goto :DOWNLOAD_FAIL
+
+:DL_VALIDATE
+REM Validatie: een tar.gz begint met 0x1f 0x8b (gzip magic bytes). Een
+REM foutpagina (bijv. 502 tijdens een server-herstart) is HTML en zou tar
+REM laten crashen met "not in gzip format".
+set "GZ_OK=false"
+if not exist "%TGZ%" goto :DL_NOT_OK
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$b=[System.IO.File]::ReadAllBytes('%TGZ%'); if($b.Length -ge 2 -and $b[0] -eq 31 -and $b[1] -eq 139){exit 0}else{exit 1}"
+if %errorlevel% equ 0 set "GZ_OK=true"
+
+:DL_NOT_OK
+if "%GZ_OK%"=="true" goto :EXTRACT
+if %DL_ATTEMPT% lss 3 (
+    echo [WARN] Download ongeldig - server was misschien aan het herstarten. Opnieuw proberen...
+    timeout /t 2 /nobreak >nul 2>&1
+    goto :DL_RETRY
+)
+echo [ERROR] Kon een geldig agent-pakket niet downloaden van %COORDINATOR_URL%.
+echo Check dat de server draait en bereikbaar is: %COORDINATOR_URL%/agent/download
+pause
+exit /b 1
 
 :EXTRACT
 echo [OK] Downloaded (%TGZ%)
@@ -180,12 +211,6 @@ echo Either:
 echo   - Run this script from the agent\scripts folder of the full project, or
 echo   - Pass the URL of your MindGit server:
 echo       install-windows.bat --coordinator=https://minddev.nl
-pause
-exit /b 1
-
-:DOWNLOAD_FAIL
-echo [ERROR] Failed to download the agent package.
-echo Check that %COORDINATOR_URL% is reachable and that the server is running.
 pause
 exit /b 1
 
