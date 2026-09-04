@@ -117,7 +117,8 @@ if [[ -t 0 ]]; then
         if [[ -n "$INPUT_DIR" ]]; then INSTALL_DIR="$INPUT_DIR"; fi
     fi
     if [[ -z "${COORDINATOR_URL:-}" ]]; then
-        read -rp "Coordinator URL (e.g. https://minddev.nl): " COORDINATOR_URL
+        read -rp "Coordinator URL (e.g. https://minddev.nl) [default: http://localhost:3050]: " COORDINATOR_URL
+        COORDINATOR_URL="${COORDINATOR_URL:-http://localhost:3050}"
     fi
     if [[ -z "${NODE_KEY:-}" ]]; then
         read -rp "Node key (from dashboard, Nodes > Add Node): " NODE_KEY
