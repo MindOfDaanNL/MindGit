@@ -57,8 +57,9 @@ if defined COORDINATOR_URL (
 REM If arguments did not get through (e.g. PowerShell mangling), ask interactively.
 if not defined COORDINATOR_URL (
     echo.
-    set /p COORDINATOR_URL="Enter coordinator URL - e.g. https://minddev.nl: "
+    set /p COORDINATOR_URL="Coordinator URL [default: https://minddev.nl]: "
 )
+if "%COORDINATOR_URL%"=="" set "COORDINATOR_URL=https://minddev.nl"
 if not defined NODE_KEY (
     set /p NODE_KEY="Enter node key - from dashboard - Nodes ^> Add Node: "
 )
@@ -240,7 +241,7 @@ if not exist "%INSTALL_DIR%\.env" (
     if defined COORDINATOR_URL (
         >> "%INSTALL_DIR%\.env" echo COORDINATOR_URL=%COORDINATOR_URL%
     ) else (
-        >> "%INSTALL_DIR%\.env" echo COORDINATOR_URL=http://your-coordinator:3050
+        >> "%INSTALL_DIR%\.env" echo COORDINATOR_URL=https://minddev.nl
     )
     if defined NODE_KEY (
         >> "%INSTALL_DIR%\.env" echo NODE_KEY=%NODE_KEY%

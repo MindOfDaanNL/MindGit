@@ -117,8 +117,8 @@ if [[ -t 0 ]]; then
         if [[ -n "$INPUT_DIR" ]]; then INSTALL_DIR="$INPUT_DIR"; fi
     fi
     if [[ -z "${COORDINATOR_URL:-}" ]]; then
-        read -rp "Coordinator URL (e.g. https://minddev.nl) [default: http://localhost:3050]: " COORDINATOR_URL
-        COORDINATOR_URL="${COORDINATOR_URL:-http://localhost:3050}"
+        read -rp "Coordinator URL [default: https://minddev.nl]: " COORDINATOR_URL
+        COORDINATOR_URL="${COORDINATOR_URL:-https://minddev.nl}"
     fi
     if [[ -z "${NODE_KEY:-}" ]]; then
         read -rp "Node key (from dashboard, Nodes > Add Node): " NODE_KEY
@@ -150,19 +150,22 @@ else
     ok=false
     for attempt in 1 2 3; do
         rm -f "$TGZ"
-        curl -fsSL "$COORDINATOR_URL/agent/download" -o "$TGZ"
-        # Validatie: een tar.gz begint met 0x1f 0x8b. Een foutpagina (bijv. 502
-        # tijdens een server-herstart) is HTML en zou tar laten crashen.
-        if [ -s "$TGZ" ] && [ "$(head -c 2 "$TGZ")" = "$(printf '\x1f\x8b')" ]; then
+        curl -fsSL "$COORDINATOR_URL/agent/download" -o "$TGZ" || true
+        # Betrouwbaarste check: tar zelf moet het bestand kunnen lezen.
+        if [ -s "$TGZ" ] && tar -tzf "$TGZ" >/dev/null 2>&1; then
             ok=true
             break
         fi
-        print_warn "Download ongeldig (poging $attempt/3) - server was misschien aan het herstarten..."
+        if [ -s "$TGZ" ] && head -c 200 "$TGZ" | grep -qi 'html\|doctype'; then
+            print_warn "Server gaf een HTML-foutpagina terug i.p.v. het agent-pakket (poging $attempt/3)."
+        else
+            print_warn "Download ongeldig (poging $attempt/3)."
+        fi
         sleep 2
     done
     if [ "$ok" != true ]; then
         print_error "Kon een geldig agent-pakket niet downloaden van $COORDINATOR_URL."
-        print_info "Check dat de server draait en bereikbaar is (https://minddev.nl/agent/download)."
+        print_info "Test handmatig: curl -fsSL $COORDINATOR_URL/agent/download -o /tmp/t.tar.gz && tar -tzf /tmp/t.tar.gz | head"
         rm -f "$TGZ"
         exit 1
     fi
@@ -184,7 +187,7 @@ if [[ ! -f "$INSTALL_DIR/.env" ]]; then
 # MindGit Agent Configuration
 # Get these values from the MindGit dashboard (Nodes > Add Node)
 
-COORDINATOR_URL=${COORDINATOR_URL:-http://your-coordinator:3050}
+COORDINATOR_URL=${COORDINATOR_URL:-https://minddev.nl}
 NODE_KEY=${NODE_KEY:-your-node-key-from-dashboard}
 
 # Optional: Git timeouts (milliseconds)
