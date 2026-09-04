@@ -1,5 +1,5 @@
 @echo off
-REM MindGit Agent - Windows Installer  (v2.1)
+REM MindGit Agent - Windows Installer  (v2.2)
 REM Run as Administrator for system-wide install, or without for user install
 REM
 REM Usage:
@@ -12,7 +12,7 @@ REM      downloaded from COORDINATOR_URL. Requires Windows 10 1803+ (tar + curl)
 
 setlocal enabledelayedexpansion
 
-echo [VERSION] install-windows.bat v2.1
+echo [VERSION] install-windows.bat v2.2
 echo.
 echo   MindGit Agent - Windows Installer
 echo.
@@ -52,6 +52,15 @@ exit /b 0
 REM Strip trailing slash from coordinator URL
 if defined COORDINATOR_URL (
     if "!COORDINATOR_URL:~-1!"=="/" set "COORDINATOR_URL=!COORDINATOR_URL:~0,-1!"
+)
+
+REM If arguments did not get through (e.g. PowerShell mangling), ask interactively.
+if not defined COORDINATOR_URL (
+    echo.
+    set /p COORDINATOR_URL="Enter coordinator URL - e.g. https://minddev.nl: "
+)
+if not defined NODE_KEY (
+    set /p NODE_KEY="Enter node key - from dashboard - Nodes ^> Add Node: "
 )
 
 REM ---------------- Prerequisites ----------------
