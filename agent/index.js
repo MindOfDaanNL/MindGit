@@ -453,6 +453,72 @@ async function executeResolveConflictTask(payload) {
   return { success: true, current: getBranch(repoPath, token), branch, strategy };
 }
 
+// --- Bestandssysteem browse (voor het aanmaken van repos op deze node) -----
+
+function agentBrowseRoots() {
+  const raw = process.env.BROWSE_ROOTS || '';
+  const roots = raw.split(',').map((s) => s.trim()).filter(Boolean);
+  if (roots.length) return roots;
+  const home = os.homedir();
+  try {
+    if (home && fs.statSync(home).isDirectory()) return [home];
+  } catch { /* val door naar / */ }
+  return ['/'];
+}
+
+function isWithinAgentRoots(p, roots) {
+  const resolved = path.resolve(p);
+  return roots.some((r) => {
+    const root = path.resolve(r);
+    return resolved === root || resolved.startsWith(root + path.sep);
+  });
+}
+
+async function executeBrowseTask(payload) {
+  // payload.base = standaard map die de coordinator per node heeft ingesteld.
+  const configuredRoots = agentBrowseRoots();
+  const baseRoot = (payload && payload.base) ? path.resolve(String(payload.base)) : configuredRoots[0];
+  const roots = (payload && payload.base) ? [baseRoot] : configuredRoots;
+  const requested = (payload && payload.path) ? String(payload.path) : baseRoot;
+  const base = path.resolve(requested.replace(/[\\/]+$/, '') || baseRoot);
+
+  if (!isWithinAgentRoots(base, roots)) {
+    return { success: true, path: base, parent: null, entries: [], roots, error: 'Toegang geweigerd: pad buiten toegestane mappen.' };
+  }
+  if (!fs.existsSync(base)) {
+    return { success: true, path: base, parent: path.dirname(base), entries: [], roots, error: 'Path does not exist' };
+  }
+  if (!fs.statSync(base).isDirectory()) {
+    return { success: true, path: base, parent: path.dirname(base), entries: [], roots, error: 'Not a directory' };
+  }
+
+  try {
+    const all = fs.readdirSync(base, { withFileTypes: true });
+    const dirs = [];
+    const files = [];
+    for (const entry of all) {
+      if (entry.name.startsWith('.') && entry.name !== '.git') continue;
+      const full = path.join(base, entry.name);
+      try {
+        const s = fs.statSync(full);
+        if (s.isDirectory()) {
+          dirs.push({ name: entry.name, type: 'dir', path: full, hasGit: fs.existsSync(path.join(full, '.git')) });
+        } else {
+          files.push({ name: entry.name, type: 'file', path: full });
+        }
+      } catch { /* overslaan */ }
+    }
+    dirs.sort((a, b) => a.name.localeCompare(b.name));
+    files.sort((a, b) => a.name.localeCompare(b.name));
+
+    const parent = base === path.parse(base).root ? null : path.dirname(base);
+    const parentOk = parent && isWithinAgentRoots(parent, roots) ? parent : null;
+    return { success: true, path: base, parent: parentOk, entries: [...dirs, ...files], roots };
+  } catch (err) {
+    return { success: true, path: base, parent: null, entries: [], roots, error: 'Kon map niet lezen.' };
+  }
+}
+
 function sendMessage(type, payload, correlationId = null) {
   if (ws && ws.readyState === WebSocket.OPEN) {
     ws.send(JSON.stringify(createMessage(type, payload, correlationId)));
@@ -496,6 +562,10 @@ function handleMessage(msg) {
       handleTask(MessageType.GET_BRANCHES, msg.payload, correlationId);
       break;
 
+    case MessageType.BROWSE_DIR:
+      handleTask(MessageType.BROWSE_DIR, msg.payload, correlationId);
+      break;
+
     case MessageType.SWITCH_BRANCH:
       handleTask(MessageType.SWITCH_BRANCH, msg.payload, correlationId);
       break;
@@ -523,16 +593,17 @@ function handleMessage(msg) {
 }
 
 async function handleTask(type, payload, correlationId) {
-  // Read-only queries (status/branches) mogen naast een draaiende sync draaien,
-  // anders krijgt het dashboard steeds "Agent busy" terug.
-  if (type === MessageType.GET_STATUS || type === MessageType.GET_BRANCHES) {
+  // Read-only queries (status/branches/browse) mogen naast een draaiende sync
+  // draaien, anders krijgt het dashboard steeds "Agent busy" terug.
+  if (type === MessageType.GET_STATUS || type === MessageType.GET_BRANCHES || type === MessageType.BROWSE_DIR) {
     try {
-      const result = type === MessageType.GET_STATUS
-        ? await executeStatusTask(payload)
-        : await executeBranchesTask(payload);
-      sendMessage(MessageType.TASK_COMPLETED, { repoId: payload.repoId, ...result }, correlationId);
+      let result;
+      if (type === MessageType.GET_STATUS) result = await executeStatusTask(payload);
+      else if (type === MessageType.GET_BRANCHES) result = await executeBranchesTask(payload);
+      else result = await executeBrowseTask(payload);
+      sendMessage(MessageType.TASK_COMPLETED, { repoId: payload && payload.repoId, ...result }, correlationId);
     } catch (err) {
-      sendMessage(MessageType.TASK_FAILED, { repoId: payload.repoId, error: err.message }, correlationId);
+      sendMessage(MessageType.TASK_FAILED, { repoId: payload && payload.repoId, error: err.message }, correlationId);
     }
     return;
   }

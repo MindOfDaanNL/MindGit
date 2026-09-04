@@ -15,6 +15,7 @@ const MessageType = {
   GET_BRANCHES: 'get_branches',
   SWITCH_BRANCH: 'switch_branch',
   RESOLVE_CONFLICT: 'resolve_conflict',
+  BROWSE_DIR: 'browse_dir',
   CANCEL_TASK: 'cancel_task',
   SHUTDOWN: 'shutdown',
 
@@ -112,6 +113,10 @@ function createResolveConflictPayload(repo, token, strategy) {
   };
 }
 
+function createBrowsePayload(nodePath) {
+  return { path: nodePath || '' };
+}
+
 function validateAgentMessage(msg) {
   if (!msg || typeof msg !== 'object') return false;
   if (msg.v !== PROTOCOL_VERSION) return false;
@@ -133,6 +138,7 @@ module.exports = {
   createBranchesPayload,
   createSwitchBranchPayload,
   createResolveConflictPayload,
+  createBrowsePayload,
   validateAgentMessage,
   HEARTBEAT_INTERVAL,
   TASK_TIMEOUT,

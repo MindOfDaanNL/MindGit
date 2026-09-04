@@ -18,9 +18,10 @@
 </div>
 
 <% if (repos.length > 0) { %>
-<% var clean = repos.filter(function(r){return r.status==='clean'}).length; %>
-<% var pending = repos.filter(function(r){return r.status!=='clean' && r.status!=='no-git'}).length; %>
-<% var offline = repos.filter(function(r){return r.status==='no-git'}).length; %>
+<% var clean = repos.filter(function(r){return !r.agentOffline && r.status==='clean'}).length; %>
+<% var pending = repos.filter(function(r){return !r.agentOffline && r.status!=='clean' && r.status!=='no-git'}).length; %>
+<% var offline = repos.filter(function(r){return !r.agentOffline && r.status==='no-git'}).length; %>
+<% var agentOfflineCount = repos.filter(function(r){return r.agentOffline}).length; %>
 <div class="stats-grid">
   <div class="stat-card">
     <div class="stat-label"><%= t('stats.total') %></div>
@@ -40,6 +41,12 @@
     <div class="stat-value" style="color: var(--red);" id="statOffline"><%= offline %></div>
   </div>
   <% } %>
+  <% if (agentOfflineCount > 0) { %>
+  <div class="stat-card">
+    <div class="stat-label"><%= t('dashboard.section.agentOffline') %></div>
+    <div class="stat-value" style="color: var(--gray);" id="statAgentOffline"><%= agentOfflineCount %></div>
+  </div>
+  <% } %>
 </div>
 <% } %>
 
@@ -48,8 +55,9 @@
 </div>
 
 <%
-  var actionRepos = repos.filter(function(r){ return r.status !== 'clean'; });
-  var cleanRepos = repos.filter(function(r){ return r.status === 'clean'; });
+  var actionRepos = repos.filter(function(r){ return !r.agentOffline && r.status !== 'clean'; });
+  var agentOfflineRepos = repos.filter(function(r){ return r.agentOffline; });
+  var cleanRepos = repos.filter(function(r){ return !r.agentOffline && r.status === 'clean'; });
   var csrfInputHtml = (typeof csrfInput !== 'undefined' ? csrfInput : '');
 
   function esc(s) {
@@ -146,20 +154,36 @@
           <%= t('dashboard.section.allUpToDate') %>
         </div>
       </div>
+      
+    </details>
+    <details class="repo-collapse" data-default-open="false">
+     <summary class="repo-collapse-header">
+      <span class="repo-collapse-chevron">&#9656;</span>
+      <span class="repo-collapse-header-title"><%= t('dashboard.section.upToDate') %></span>
+      <span class="repo-collapse-count badge badge-green" id="cleanCount"><%= cleanRepos.length %></span>
+    </summary>
+    <div class="repo-collapse-body">
+      <div class="repo-grid" id="cleanRepoGrid" <%= cleanRepos.length === 0 ? 'style="display:none"' : '' %>>
+         <% cleanRepos.forEach(function(repo){ %><%- renderRepoCard(repo) %><% }); %>
+        </div>
+        <div class="section-empty" id="cleanEmpty" <%= cleanRepos.length === 0 ? '' : 'style="display:none"' %>>
+          <%= t('dashboard.section.noUpToDate') %>
+        </div>
+      </div>
     </details>
 
     <details class="repo-collapse" data-default-open="false">
       <summary class="repo-collapse-header">
         <span class="repo-collapse-chevron">&#9656;</span>
-        <span class="repo-collapse-header-title"><%= t('dashboard.section.upToDate') %></span>
-        <span class="repo-collapse-count badge badge-green" id="cleanCount"><%= cleanRepos.length %></span>
+        <span class="repo-collapse-header-title"><%= t('dashboard.section.agentOffline') %></span>
+        <span class="repo-collapse-count badge badge-gray" id="agentOfflineCount"><%= agentOfflineRepos.length %></span>
       </summary>
       <div class="repo-collapse-body">
-        <div class="repo-grid" id="cleanRepoGrid" <%= cleanRepos.length === 0 ? 'style="display:none"' : '' %>>
-          <% cleanRepos.forEach(function(repo){ %><%- renderRepoCard(repo) %><% }); %>
+        <div class="repo-grid" id="agentOfflineGrid" <%= agentOfflineRepos.length === 0 ? 'style="display:none"' : '' %>>
+          <% agentOfflineRepos.forEach(function(repo){ %><%- renderRepoCard(repo) %><% }); %>
         </div>
-        <div class="section-empty" id="cleanEmpty" <%= cleanRepos.length === 0 ? '' : 'style="display:none"' %>>
-          <%= t('dashboard.section.noUpToDate') %>
+        <div class="section-empty" id="agentOfflineEmpty" <%= agentOfflineRepos.length === 0 ? '' : 'style="display:none"' %>>
+          <%= t('dashboard.section.noAgentOffline') %>
         </div>
       </div>
     </details>
@@ -193,10 +217,13 @@ INITIAL_REPOS.forEach(function(r) { repoDataMap[r.id] = r; });
 
 var actionGrid = document.getElementById('actionRepoGrid');
 var cleanGrid = document.getElementById('cleanRepoGrid');
+var agentOfflineGrid = document.getElementById('agentOfflineGrid');
 var actionCount = document.getElementById('actionCount');
 var cleanCount = document.getElementById('cleanCount');
+var agentOfflineCount = document.getElementById('agentOfflineCount');
 var actionEmpty = document.getElementById('actionEmpty');
 var cleanEmpty = document.getElementById('cleanEmpty');
+var agentOfflineEmpty = document.getElementById('agentOfflineEmpty');
 var repoSearchInput = document.getElementById('repoSearch');
 var sections = Array.prototype.slice.call(document.querySelectorAll('.repo-collapse'));
 var csrfToken = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
@@ -279,30 +306,36 @@ function setText(id, val) {
 function updateCounts() {
   var ids = Object.keys(repoDataMap);
   var total = ids.length;
-  var clean = 0, offline = 0;
+  var clean = 0, offline = 0, agentOffline = 0;
   ids.forEach(function(id) {
     var r = repoDataMap[id];
+    if (r.agentOffline) { agentOffline++; return; }
     if (r.status === 'clean') clean++;
     else if (r.status === 'no-git') offline++;
   });
-  var pending = total - clean - offline;
+  var pending = total - clean - offline - agentOffline;
 
   setText('statTotal', total);
   setText('statClean', clean);
   setText('statPending', pending);
   setText('statOffline', offline);
+  setText('statAgentOffline', agentOffline);
 
   var aCount = actionGrid ? actionGrid.querySelectorAll('.repo-card').length : 0;
   var cCount = cleanGrid ? cleanGrid.querySelectorAll('.repo-card').length : 0;
+  var aoCount = agentOfflineGrid ? agentOfflineGrid.querySelectorAll('.repo-card').length : 0;
   if (actionCount) {
     actionCount.textContent = aCount;
     actionCount.className = 'repo-collapse-count badge ' + (aCount > 0 ? 'badge-orange' : 'badge-neutral');
   }
   if (cleanCount) cleanCount.textContent = cCount;
+  if (agentOfflineCount) agentOfflineCount.textContent = aoCount;
   if (actionGrid) actionGrid.style.display = aCount > 0 ? '' : 'none';
   if (actionEmpty) actionEmpty.style.display = aCount > 0 ? 'none' : '';
   if (cleanGrid) cleanGrid.style.display = cCount > 0 ? '' : 'none';
   if (cleanEmpty) cleanEmpty.style.display = cCount > 0 ? 'none' : '';
+  if (agentOfflineGrid) agentOfflineGrid.style.display = aoCount > 0 ? '' : 'none';
+  if (agentOfflineEmpty) agentOfflineEmpty.style.display = aoCount > 0 ? 'none' : '';
 }
 
 function applySearchToCard(card) {
@@ -333,7 +366,9 @@ function applySearch() {
 
 function renderCard(repo) {
   if (!actionGrid || !cleanGrid) return;
-  var targetGrid = repo.status === 'clean' ? cleanGrid : actionGrid;
+  var targetGrid;
+  if (repo.agentOffline) targetGrid = agentOfflineGrid;
+  else targetGrid = repo.status === 'clean' ? cleanGrid : actionGrid;
   var existing = document.querySelector('.repo-card[data-id="' + repo.id + '"]');
   var wrapper = document.createElement('div');
   wrapper.innerHTML = renderRepoCard(repo);
@@ -342,12 +377,12 @@ function renderCard(repo) {
   if (existing) {
     if (existing.parentNode !== targetGrid) {
       existing.parentNode.removeChild(existing);
-      targetGrid.appendChild(newCard);
+      if (targetGrid) targetGrid.appendChild(newCard);
     } else {
       existing.parentNode.replaceChild(newCard, existing);
     }
   } else {
-    targetGrid.appendChild(newCard);
+    if (targetGrid) targetGrid.appendChild(newCard);
   }
   applySearchToCard(newCard);
   updateCounts();
@@ -363,6 +398,7 @@ function applyRepoUpdate(data) {
     remote: data.remote !== undefined ? data.remote : prev.remote,
     group_name: prev.group_name || '',
     account: prev.account || null,
+    agentOffline: data.agentOffline !== undefined ? data.agentOffline : prev.agentOffline,
     status: st.status || prev.status,
     color: st.color || prev.color,
     changes: st.changes != null ? st.changes : (prev.changes || 0),
@@ -383,6 +419,7 @@ function sameRepo(a, b) {
     a.path === b.path &&
     a.remote === b.remote &&
     a.group_name === b.group_name &&
+    a.agentOffline === b.agentOffline &&
     a.status === b.status &&
     a.color === b.color &&
     a.changes === b.changes &&

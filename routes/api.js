@@ -707,9 +707,13 @@ router.get('/nodes/:id', isApiAuth, async (req, res) => {
 });
 
 router.put('/nodes/:id', isApiAuth, async (req, res) => {
-  const { name, platform } = req.body;
+  const { name, platform, defaultPath } = req.body;
   try {
-    const node = await updateNode(pool, req.params.id, req.sessionUser.id, { name, platform });
+    const node = await updateNode(pool, req.params.id, req.sessionUser.id, {
+      name,
+      platform,
+      default_path: defaultPath !== undefined ? (String(defaultPath).trim() || null) : undefined,
+    });
     if (!node) return res.status(404).json(apiErr('Node niet gevonden.', 'NOT_FOUND'));
     res.json(apiOk(node));
   } catch (err) {
@@ -767,6 +771,22 @@ router.get('/nodes/:id/repos', isApiAuth, async (req, res) => {
     res.json(apiOk(repos));
   } catch (err) {
     res.status(500).json(apiErr('Kan node repos niet ophalen.', 'SERVER_ERROR'));
+  }
+});
+
+// Bestandssysteem browse op een node (voor het aanmaken van repo's op die agent)
+router.get('/nodes/:id/browse', isApiAuth, async (req, res) => {
+  try {
+    const [node] = await pool.query('SELECT * FROM nodes WHERE id = ? AND user_id = ?', [req.params.id, req.sessionUser.id]);
+    if (!node) return res.status(404).json(apiErr('Node niet gevonden.', 'NOT_FOUND'));
+    if (node.status !== 'online') return res.status(409).json(apiErr('Node is offline.', 'NODE_OFFLINE'));
+    const { MessageType, createBrowsePayload } = require('../agent/lib/agent-protocol');
+    const { dispatchQueryToNode } = require('../lib/sync-orchestrator');
+    const result = await dispatchQueryToNode(node.id, MessageType.BROWSE_DIR, { ...createBrowsePayload(req.query.path || ''), base: node.default_path || '' });
+    if (!result.success) return res.status(502).json(apiErr(result.error || 'Node niet bereikbaar.', 'NODE_ERROR'));
+    res.json(apiOk(result));
+  } catch (err) {
+    res.status(500).json(apiErr('Browse mislukt.', 'SERVER_ERROR'));
   }
 });
 

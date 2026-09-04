@@ -118,13 +118,17 @@ git commit -m "feat(nodes): agent leest .env zelf, install-windows.bat zelfstand
 `agent/index.js`, `agent/scripts/install-linux.sh`, `.env.example`
 
 **Gewijzigd (sessie 2, 4 sep — nog NIET gecommit):**
-`agent/index.js` (.env-loader + read-only queries naast sync), `agent/scripts/install-windows.bat`
-(v2.2, CRLF), `README.md`, `Docs/README.md`, `Docs/nodes.md`, `views/nodes.ejs`
-(download-knoppen), `lib/i18n.js`, `lib/sync-orchestrator.js` (dispatchQueryToNode),
-`routes/repos.js`, `routes/api.js` (node-routing voor status/sync/branches)
+`agent/index.js` (.env-loader + read-only queries naast sync + BROWSE_DIR/browse),
+`agent/lib/agent-protocol.js` (BROWSE_DIR + createBrowsePayload), `agent/scripts/install-windows.bat`
+(v2.4, CRLF, retry+gzip-validatie), `agent/scripts/install-linux.sh` (prompts, retry+gzip-validatie,
+default https://minddev.nl), `README.md`, `Docs/README.md`, `Docs/nodes.md`, `views/nodes.ejs`
+(herstructurering + download-knoppen), `views/create-repo.ejs` (agent-selector + agent folder browser),
+`views/dashboard.ejs` (Agent Offline sectie), `lib/i18n.js`, `lib/sync-orchestrator.js`
+(dispatchQueryToNode), `routes/repos.js` (node-browse route, create-op-agent, agentOffline, node-routing),
+`routes/api.js` (node-browse API, node-routing), `.gitattributes`
 
 **Nieuw (sessie 2, 4 sep — nog NIET gecommit):**
-`lib/node-repo.js`, `.gitattributes`
+`lib/node-repo.js` (node-routing helpers + getOfflineAgentRepoIds)
 
 **Verplaatst:**
 `lib/agent-protocol.js` → `agent/lib/agent-protocol.js` (D = verwijderd in git status)
@@ -177,7 +181,29 @@ git commit -m "feat(nodes): agent leest .env zelf, install-windows.bat zelfstand
   Agent mag read-only queries nu ook tijdens een lopende sync beantwoorden; coordinator
   heeft retry bij "busy". Getest via API: repo 29 (MindTestje) status=clean branch=master,
   branches, sync-queue. **Niet gecommit.**
-- [x] Productie-server draait weer via PM2 (id 13) met nieuwste code (`pm2 restart MindGit`).
+- [x] **Nodes-pagina heringericht** — "Agent downloaden" + "Node toevoegen" bovenaan, daarna
+  inklapbare lijst **Online agents** (standaard open) en **Offline agents** (standaard dicht).
+  Repo-toewijzen/aanmaken op de nodes-pagina verwijderd. **Niet gecommit.**
+- [x] **Create-pagina met agent-doel** — agent-selector (alleen online) op `/repos/create`;
+  folder-browser laadt dan het bestandssysteem van die agent (`GET /repos/nodes/:id/browse`
+  → agent `browse_dir` via BROWSE_ROOTS env, default home-dir of `/`). POST /repos/create
+  maakt bij een gekozen agent de repo op die agent (GitHub + assign + create-task). **Niet gecommit.**
+- [x] **Dashboard "Agent Offline"** — repo's die alleen aan een offline agent zijn toegewezen
+  tellen niet meer mee in "Actie Nodig"/stats, maar komen in een aparte inklapbare lijst
+  "Agent Offline" (+ stat). **Niet gecommit.**
+- [x] **Node bewerken + standaard map** — `nodes.default_path` kolom (migratie in
+  `lib/migrate-nodes.js` + `schema.sql`), veld in het node-bewerkformulier (web + API PUT),
+  en de browse (web + API) gebruikt `default_path` als root van de agent (`payload.base` →
+  `executeBrowseTask`). Getest: default=/opt start daar, erbuiten = "Toegang geweigerd".
+  **Niet gecommit.**
+- [x] **Installers** — install-windows.bat v2.4 / install-linux.sh: interactieve prompts
+  (map, coordinator default `https://minddev.nl`), download retry + gzip-validatie, CRLF.
+- [ ] **Agent op de doel-machines bijwerken** (Windows-node + Linux-node): de geïnstalleerde
+  agenten zijn ouder en kennen `browse_dir` nog niet → browse/agent-selector geeft "timeout"
+  tot de agent is bijgewerkt (opnieuw `/agent/download` uitpakken over de install-map, agent herstarten).
+- [ ] Nodes-pagina: auto-sync-toggle per repo zit er niet meer in de UI (was in de oude repo-tabel).
+  Auto-sync is nog wel API-reachable; eventueel toggle terugbrengen op repo-view-pagina.
+- [ ] `docs/nodes.md` bijwerken op de nieuwe flow (create via "Nieuwe repo"-pagina i.p.v. nodes-pagina).
 - [ ] Optioneel: de verloren commits `d194e5e`/`1c56630` via disk-recovery proberen
   (debugfs/extundelete op /dev/vda1, recent verwijderd) — waarschijnlijk triviaal.
 

@@ -36,7 +36,7 @@ const { sendNotification } = require('../lib/notify');
 const { apiRequest } = require('../lib/github-api');
 const { logSync } = require('../lib/db-helpers');
 const { GIT_TIMEOUT, GIT_LONG_TIMEOUT } = require('../lib/constants');
-const { isRepoLocal, getOnlineNodeForRepo, nodeRepoStatus } = require('../lib/node-repo');
+const { isRepoLocal, getOnlineNodeForRepo, getOfflineAgentRepoIds, nodeRepoStatus } = require('../lib/node-repo');
 
 const router = express.Router();
 
@@ -64,11 +64,12 @@ router.get('/', async (req, res) => {
     const repos = await pool.query('SELECT * FROM repos WHERE user_id = ? ORDER BY group_name, name', [req.session.user.id]);
     const accounts = await listAccountsMeta(pool, req.session.user.id);
     const accountById = new Map(accounts.map((a) => [a.id, a]));
+    const offlineAgentRepoIds = await getOfflineAgentRepoIds(pool, req.session.user.id);
 
     const enriched = await Promise.all(repos.map(async (r) => {
       const st = await repoStatusWithNode(pool, r);
       const account = r.account_id ? accountById.get(r.account_id) : null;
-      return { ...r, ...st, account };
+      return { ...r, ...st, account, agentOffline: offlineAgentRepoIds.has(r.id) };
     }));
     res.render('dashboard', { repos: enriched, token: '', accounts });
   } catch (err) {
@@ -79,7 +80,9 @@ router.get('/', async (req, res) => {
 
 router.get('/create', async (req, res) => {
   const accounts = await listAccountsMeta(pool, req.session.user.id);
-  res.render('create-repo', { accounts, browseRoot: BROWSE_ROOTS[0] || '/home' });
+  const allNodes = await listNodes(pool, req.session.user.id);
+  const nodes = (allNodes || []).filter((n) => n.status === 'online');
+  res.render('create-repo', { accounts, browseRoot: BROWSE_ROOTS[0] || '/home', nodes });
 });
 
 router.post('/create', async (req, res) => {
@@ -125,11 +128,39 @@ router.post('/create', async (req, res) => {
       return res.redirect('/repos/settings');
     }
 
+    const agentId = req.body.agentId ? parseInt(req.body.agentId, 10) : null;
+    let targetNode = null;
+    if (agentId) {
+      const [n] = await pool.query('SELECT * FROM nodes WHERE id = ? AND user_id = ?', [agentId, req.session.user.id]);
+      if (!n) {
+        req.flash('error', 'Geselecteerde agent bestaat niet.');
+        return res.redirect('/repos/create');
+      }
+      if (n.status !== 'online') {
+        req.flash('error', `Agent "${n.name}" is offline.`);
+        return res.redirect('/repos/create');
+      }
+      targetNode = n;
+    }
+
     const created = await apiRequest('POST', '/user/repos', token, {
       name: repoName,
       description: description || `Repo: ${repoName}`,
       private: isPrivate === 'on',
     });
+
+    // Aanmaken op een agent (doel-machine) i.p.v. lokaal op de server
+    if (targetNode) {
+      const agentPath = path.resolve(path.join(localPath, repoName));
+      const repoRes = await pool.query(
+        'INSERT INTO repos (user_id, account_id, name, path, remote, group_name) VALUES (?, ?, ?, ?, ?, ?)',
+        [req.session.user.id, account_id_for_repo, repoName, agentPath, `${githubUser}/${repoName}`, groupName || '']
+      );
+      await assignRepoToNode(pool, targetNode.id, repoRes.insertId, 'bidirectional', false, agentPath);
+      await scheduleCreateForNodeRepo(targetNode.id, repoRes.insertId);
+      req.flash('success', `Repository "${repoName}" wordt aangemaakt op agent "${targetNode.name}".`);
+      return res.redirect('/repos');
+    }
 
     const absolutePath = path.resolve(path.join(localPath, repoName));
     if (!isWithinRoots(absolutePath, BROWSE_ROOTS)) {
@@ -392,6 +423,7 @@ router.get('/refresh', async (req, res) => {
     const repos = await pool.query('SELECT * FROM repos WHERE user_id = ? ORDER BY group_name, name', [req.session.user.id]);
     const accounts = await listAccountsMeta(pool, req.session.user.id);
     const accountById = new Map(accounts.map((a) => [a.id, a]));
+    const offlineAgentRepoIds = await getOfflineAgentRepoIds(pool, req.session.user.id);
 
     const enriched = await Promise.all(repos.map(async (r) => {
       const st = await repoStatusWithNode(pool, r);
@@ -399,6 +431,7 @@ router.get('/refresh', async (req, res) => {
       return {
         id: r.id, name: r.name, path: r.path, remote: r.remote, group_name: r.group_name || '',
         account,
+        agentOffline: offlineAgentRepoIds.has(r.id),
         status: st.status, color: st.color, changes: st.changes, behindCount: st.behindCount,
         aheadCount: st.aheadCount, branch: st.branch,
       };
@@ -684,6 +717,22 @@ router.get('/browse', (req, res) => {
   }
 });
 
+// Bestandssysteem browse op een agent (voor het aanmaken van repo's op die node)
+router.get('/nodes/:id/browse', async (req, res) => {
+  try {
+    const [node] = await pool.query('SELECT * FROM nodes WHERE id = ? AND user_id = ?', [req.params.id, req.session.user.id]);
+    if (!node) return res.status(404).json({ error: 'Node niet gevonden.' });
+    if (node.status !== 'online') return res.status(409).json({ error: 'Node is offline.' });
+
+    const { MessageType, createBrowsePayload } = require('../agent/lib/agent-protocol');
+    const result = await dispatchQueryToNode(node.id, MessageType.BROWSE_DIR, { ...createBrowsePayload(req.query.path || ''), base: node.default_path || '' });
+    if (!result.success) return res.status(502).json({ error: result.error || 'Node niet bereikbaar.' });
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: 'Browse mislukt.' });
+  }
+});
+
 // --- Pull Requests ---------------------------------------------------------
 
 router.get('/prs', async (req, res) => {
@@ -931,7 +980,7 @@ const {
   getUserNodeAssignments,
 } = require('../lib/node');
 
-const { scheduleSyncForNodeRepo, scheduleCloneForNodeRepo, scheduleCreateForNodeRepo, scheduleSyncForAllNodes } = require('../lib/sync-orchestrator');
+const { scheduleSyncForNodeRepo, scheduleCloneForNodeRepo, scheduleCreateForNodeRepo, scheduleSyncForAllNodes, dispatchQueryToNode } = require('../lib/sync-orchestrator');
 
 router.get('/nodes', async (req, res) => {
   try {
@@ -972,9 +1021,13 @@ router.post('/nodes/add', async (req, res) => {
 });
 
 router.post('/nodes/:id/edit', async (req, res) => {
-  const { name, platform } = req.body;
+  const { name, platform, defaultPath } = req.body;
   try {
-    await updateNode(pool, req.params.id, req.session.user.id, { name, platform });
+    await updateNode(pool, req.params.id, req.session.user.id, {
+      name,
+      platform,
+      default_path: (defaultPath || '').trim() || null,
+    });
     req.flash('success', 'Node bijgewerkt.');
   } catch (err) {
     req.flash('error', 'Node bijwerken mislukt: ' + (err.message || 'onbekend'));

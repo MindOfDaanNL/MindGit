@@ -22,6 +22,16 @@
     <form method="POST" action="/repos/create">
       <%- (typeof csrfInput !== 'undefined' ? csrfInput : '') %>
       <div class="form-group">
+        <label for="agentId"><%= t('create.target') || 'Doel (agent)' %></label>
+        <select id="agentId" name="agentId">
+          <option value=""><%= t('create.serverDefault') || 'Hoofd server (deze server)' %></option>
+          <% if (typeof nodes !== 'undefined' && nodes.length) { nodes.forEach(function(n) { %>
+            <option value="<%= n.id %>"><%= n.name %> (<%= n.platform %>)</option>
+          <% }); } %>
+        </select>
+        <span class="help-text" id="agentHelp"><%= t('create.targetHint') || 'Kies een online agent om de repo op die machine aan te maken. Alleen online agents worden getoond.' %></span>
+      </div>
+      <div class="form-group">
         <label for="accountId"><%= t('field.account') %> *</label>
         <select id="accountId" name="accountId" required <%= accounts.length === 0 ? 'disabled' : '' %>>
           <% accounts.forEach(function(acc) { %>
@@ -97,24 +107,42 @@
 })();
 
 var currentPath = '<%= typeof browseRoot !== "undefined" && browseRoot ? browseRoot : "/home" %>';
+var browseRootPath = currentPath;
 var selectedFolder = null;
 var showHidden = false;
+var agentId = ''; // '' = server, anders node-id
 
 function L(key) { return (window.I18N && window.I18N[key]) || key; }
 
+function esc(text) {
+  return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function browseEndpoint(dirPath) {
+  if (agentId) return '/repos/nodes/' + agentId + '/browse?path=' + encodeURIComponent(dirPath);
+  return '/repos/browse?path=' + encodeURIComponent(dirPath);
+}
+
+function relParts(fullPath, root) {
+  var r = String(root || '/').replace(/\/+$/, '');
+  if (r === '/') return String(fullPath).split('/').filter(Boolean);
+  if (fullPath === r) return [];
+  if (String(fullPath).indexOf(r + '/') === 0) return String(fullPath).slice(r.length).split('/').filter(Boolean);
+  return String(fullPath).split('/').filter(Boolean);
+}
+
 function buildBreadcrumbs(fullPath) {
-  if (!fullPath || fullPath === '/') {
-    return '<a href="#" onclick="navigateTo(\'/\')">/</a>';
-  }
-  var parts = fullPath.split('/').filter(Boolean);
-  var html = '<a href="#" onclick="navigateTo(\'/\')">/</a>';
-  var built = '';
+  var root = browseRootPath || '/';
+  var parts = relParts(fullPath, root);
+  var rootLabel = root === '/' ? '/' : root;
+  var html = '<a href="#" onclick="navigateTo(\'' + root.replace(/'/g, "\\'") + '\')">' + esc(rootLabel) + '</a>';
+  var built = root.replace(/\/+$/, '');
   for (var i = 0; i < parts.length; i++) {
     built += '/' + parts[i];
     if (i === parts.length - 1) {
-      html += '<span class="fb-sep">/</span><span class="fb-current">' + parts[i] + '</span>';
+      html += '<span class="fb-sep">/</span><span class="fb-current">' + esc(parts[i]) + '</span>';
     } else {
-      html += '<span class="fb-sep">/</span><a href="#" onclick="navigateTo(\'' + built.replace(/'/g, "\\'") + '\')">' + parts[i] + '</a>';
+      html += '<span class="fb-sep">/</span><a href="#" onclick="navigateTo(\'' + built.replace(/'/g, "\\'") + '\')">' + esc(parts[i]) + '</a>';
     }
   }
   return html;
@@ -128,8 +156,11 @@ async function navigateTo(dirPath) {
   selectedFolder = null;
 
   try {
-    var res = await fetch('/repos/browse?path=' + encodeURIComponent(dirPath));
+    var res = await fetch(browseEndpoint(dirPath));
     var data = await res.json();
+    if (data.roots && data.roots.length && !agentId && currentPath === browseRootPath) {
+      // (niet gebruikt voor server-modus; root is al ingesteld)
+    }
     renderEntries(data);
   } catch (e) {
     document.getElementById('fbList').innerHTML = '<div class="fb-loading">' + L('loaderError') + '</div>';
@@ -228,6 +259,33 @@ function updateFullPath() {
 document.getElementById('repoName').addEventListener('input', updateFullPath);
 document.getElementById('localPath').addEventListener('input', updateFullPath);
 document.getElementById('accountId').addEventListener('change', updateFullPath);
+
+var agentSelect = document.getElementById('agentId');
+agentSelect.addEventListener('change', function() {
+  agentId = this.value;
+  selectedFolder = null;
+  document.getElementById('localPath').value = '';
+  document.getElementById('fbSelectedPath').style.display = 'none';
+  updateFullPath();
+
+  if (agentId) {
+    document.getElementById('fbList').innerHTML = '<div class="fb-loading">' + L('loaderLoading') + '</div>';
+    fetch('/repos/nodes/' + agentId + '/browse?path=')
+      .then(function(r) { return r.json(); })
+      .then(function(data) {
+        browseRootPath = (data.roots && data.roots.length) ? data.roots[0] : (data.path || '/');
+        currentPath = browseRootPath;
+        navigateTo(currentPath);
+      })
+      .catch(function() {
+        document.getElementById('fbList').innerHTML = '<div class="fb-loading">' + L('loaderError') + '</div>';
+      });
+  } else {
+    browseRootPath = '<%= typeof browseRoot !== "undefined" && browseRoot ? browseRoot : "/home" %>';
+    currentPath = browseRootPath;
+    navigateTo(currentPath);
+  }
+});
 
 function escapeHtml(text) {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
