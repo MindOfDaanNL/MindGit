@@ -12,8 +12,8 @@ const rateLimit = require('express-rate-limit');
 
 const pool = require('./db');
 const {
-  getRepoStatus,
-  getRepoData,
+  getRepoStatusAsync,
+  getRepoDataAsync,
   hasUncommittedChanges,
   syncRepo,
 } = require('./lib/git');
@@ -210,8 +210,8 @@ app.post('/api/webhook/github', express.json({ limit: '1mb', verify: (req, _res,
       const { token } = await getRepoToken(pool, repo);
       await syncRepo(repo, token, { io: socketIO, log: logSync });
       if (socketIO) {
-        const st = getRepoStatus(repo.path, token);
-        const rd = getRepoData(repo.path);
+        const st = await getRepoStatusAsync(repo.path, token);
+        const rd = await getRepoDataAsync(repo.path);
         socketIO.to(`repo-${repo.id}`).emit('repo-update', {
           id: repo.id, name: repo.name, path: repo.path, remote: repo.remote,
           status: st, gitData: rd,
@@ -283,8 +283,8 @@ async function emitAllRepoStatusForUser(socket, userId) {
     const repos = await pool.query('SELECT * FROM repos WHERE user_id = ? ORDER BY group_name, name', [userId]);
     for (const r of repos) {
       const { token } = await getRepoToken(pool, r);
-      const st = getRepoStatus(r.path, token);
-      const rd = getRepoData(r.path);
+      const st = await getRepoStatusAsync(r.path, token);
+      const rd = await getRepoDataAsync(r.path);
       socket.emit('repo-update', {
         id: r.id, name: r.name, path: r.path, remote: r.remote,
         status: st, gitData: rd,
@@ -326,8 +326,8 @@ io.on('connection', (socket) => {
     const tick = async () => {
       const result = await syncRepo(repo, token, { io, log: logSync });
       if (result.logs && result.logs.length > 1) {
-        const st = getRepoStatus(repo.path, token);
-        const rd = getRepoData(repo.path);
+        const st = await getRepoStatusAsync(repo.path, token);
+        const rd = await getRepoDataAsync(repo.path);
         io.to(key).emit('repo-update', {
           id: repo.id, name: repo.name, path: repo.path, remote: repo.remote,
           status: st, gitData: rd,
@@ -365,8 +365,8 @@ io.on('connection', (socket) => {
               const { token } = await getRepoToken(pool, repo);
               const result = await syncRepo(repo, token, { io, log: logSync });
               if (result.logs && result.logs.length > 1) {
-                const st = getRepoStatus(repo.path, token);
-                const rd = getRepoData(repo.path);
+                const st = await getRepoStatusAsync(repo.path, token);
+                const rd = await getRepoDataAsync(repo.path);
                 io.to(`user-watch-${uid}`).emit('repo-update', {
                   id: repo.id, name: repo.name, path: repo.path, remote: repo.remote,
                   status: st, gitData: rd,

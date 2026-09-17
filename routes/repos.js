@@ -12,9 +12,8 @@ const {
   isGitRepo,
   getBranch,
   hasUncommittedChanges,
-  getRepoStatus,
   getRepoStatusAsync,
-  getRepoData,
+  getRepoDataAsync,
   syncRepo,
 } = require('../lib/git');
 const {
@@ -356,8 +355,8 @@ router.post('/sync-all', syncLimiter, async (req, res) => {
       const { token } = await getRepoToken(pool, repo);
       const result = await syncRepo(repo, token, { io, log: logSync, commitMessage });
       if (io) {
-        const st = getRepoStatus(repo.path, token);
-        const rd = getRepoData(repo.path);
+        const st = await getRepoStatusAsync(repo.path, token);
+        const rd = await getRepoDataAsync(repo.path);
         io.to(`repo-${repo.id}`).emit('repo-update', {
           id: repo.id, name: repo.name, path: repo.path, remote: repo.remote, status: st, gitData: rd,
         });
@@ -395,8 +394,8 @@ router.post('/sync/:id', syncLimiter, async (req, res) => {
     const { token } = await getRepoToken(pool, repo);
     const result = await syncRepo(repo, token, { io, log: logSync, commitMessage });
     if (io) {
-      const st = getRepoStatus(repo.path, token);
-      const rd = getRepoData(repo.path);
+      const st = await getRepoStatusAsync(repo.path, token);
+      const rd = await getRepoDataAsync(repo.path);
       io.to(`repo-${repo.id}`).emit('repo-update', {
         id: repo.id, name: repo.name, path: repo.path, remote: repo.remote, status: st, gitData: rd,
       });
@@ -417,7 +416,7 @@ router.get('/status/:id', async (req, res) => {
     if (!repo) return res.status(404).json({ error: 'Repo niet gevonden' });
 
     const status = await repoStatusWithNode(pool, repo);
-    const data = isRepoLocal(repo) ? getRepoData(repo.path) : { gitStatus: '', changedFiles: '', logEntries: '' };
+    const data = isRepoLocal(repo) ? await getRepoDataAsync(repo.path) : { gitStatus: '', changedFiles: '', logEntries: '' };
     const cleanRemote = require('../lib/git').cleanRemoteUrl(status.remote);
     status.remote = cleanRemote;
 
@@ -461,7 +460,7 @@ router.get('/view/:id', async (req, res) => {
     }
 
     const status = await repoStatusWithNode(pool, repo);
-    const data = isRepoLocal(repo) ? getRepoData(repo.path) : { gitStatus: '', changedFiles: '', logEntries: '' };
+    const data = isRepoLocal(repo) ? await getRepoDataAsync(repo.path) : { gitStatus: '', changedFiles: '', logEntries: '' };
 
     const logs = await pool.query(
       'SELECT * FROM sync_logs WHERE repo_id = ? ORDER BY created_at DESC LIMIT 50',

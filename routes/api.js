@@ -11,8 +11,8 @@ const {
   isGitRepo,
   getBranch,
   hasUncommittedChanges,
-  getRepoStatus,
-  getRepoData,
+  getRepoStatusAsync,
+  getRepoDataAsync,
   syncRepo,
   git,
 } = require('../lib/git');
@@ -144,7 +144,7 @@ async function apiRepoStatus(pool, repo) {
     if (st) return st;
   }
   const { token } = await getRepoToken(pool, repo);
-  return getRepoStatus(repo.path, token);
+  return getRepoStatusAsync(repo.path, token);
 }
 
 router.get('/repos', isApiAuth, async (req, res) => {
@@ -160,7 +160,7 @@ router.get('/repos', isApiAuth, async (req, res) => {
         behind_count: status.behindCount,
         ahead_count: status.aheadCount,
         branch: status.branch,
-        gitData: isRepoLocal(r) ? getRepoData(r.path) : { gitStatus: '', changedFiles: '', logEntries: '' },
+        gitData: isRepoLocal(r) ? await getRepoDataAsync(r.path) : { gitStatus: '', changedFiles: '', logEntries: '' },
       });
     }
     res.json(apiOk(data));
@@ -175,7 +175,7 @@ router.get('/repos/:id', isApiAuth, async (req, res) => {
     if (!repo) return res.status(404).json(apiErr('Repository niet gevonden.', 'NOT_FOUND'));
 
     const status = await apiRepoStatus(pool, repo);
-    const data = isRepoLocal(repo) ? getRepoData(repo.path) : { gitStatus: '', changedFiles: '', logEntries: '' };
+    const data = isRepoLocal(repo) ? await getRepoDataAsync(repo.path) : { gitStatus: '', changedFiles: '', logEntries: '' };
     const logs = await pool.query(
       'SELECT * FROM sync_logs WHERE repo_id = ? ORDER BY created_at DESC LIMIT 50',
       [req.params.id]
