@@ -392,6 +392,79 @@ async function executeBranchesTask(payload) {
   return { success: true, branches, current };
 }
 
+async function executeRepoDataTask(payload) {
+  const { repoPath, token } = payload;
+  if (!isGitRepo(repoPath)) {
+    return { success: true, gitData: { gitStatus: '', changedFiles: '', logEntries: '' } };
+  }
+
+  const statusResult = gitSync('status --porcelain', repoPath, GIT_TIMEOUT, token);
+  const gitStatus = statusResult.success ? statusResult.stdout : '';
+
+  const logResult = gitSync('log --oneline -20', repoPath, GIT_TIMEOUT, token);
+  const logEntries = logResult.success ? logResult.stdout : '';
+
+  let changedFiles = '';
+  const head = gitSync('rev-parse HEAD', repoPath, GIT_TIMEOUT, token);
+  if (head.success && head.stdout) {
+    const parent = gitSync('rev-parse HEAD~1', repoPath, GIT_TIMEOUT, token);
+    if (parent.success && parent.stdout) {
+      const diff = gitSync(`diff --name-status ${parent.stdout}..${head.stdout}`, repoPath, GIT_TIMEOUT, token);
+      if (diff.success) changedFiles = diff.stdout;
+    }
+    if (!changedFiles) {
+      const staged = gitSync('diff --name-status --staged', repoPath, GIT_TIMEOUT, token);
+      if (staged.success) changedFiles = staged.stdout;
+      else {
+        const unstaged = gitSync('diff --name-status', repoPath, GIT_TIMEOUT, token);
+        if (unstaged.success) changedFiles = unstaged.stdout;
+      }
+    }
+  } else {
+    const cached = gitSync('diff --cached --name-status', repoPath, GIT_TIMEOUT, token);
+    if (cached.success) changedFiles = cached.stdout;
+  }
+
+  return { success: true, gitData: { gitStatus, changedFiles, logEntries } };
+}
+
+async function executeCommitTask(payload) {
+  const { repoPath, token, commit } = payload;
+  if (!commit) return { success: false, error: 'Missing commit' };
+
+  const logResult = gitSync(`log -1 --format="%H%n%an%n%ae%n%ad%n%s%n%b" ${commit}`, repoPath, GIT_TIMEOUT, token);
+  if (!logResult.success || !logResult.stdout) return { success: false, error: 'Commit not found' };
+
+  const lines = logResult.stdout.split('\n');
+  const stat = gitSync(`diff-tree --no-commit-id --name-status -r ${commit}`, repoPath, GIT_TIMEOUT, token);
+  const shortStat = gitSync(`diff-tree --no-commit-id --shortstat -r ${commit}`, repoPath, GIT_TIMEOUT, token);
+
+  return {
+    success: true,
+    commit: {
+      hash: lines[0] || '',
+      author: lines[1] || '',
+      email: lines[2] || '',
+      date: lines[3] || '',
+      subject: lines[4] || '',
+      body: lines.slice(5).join('\n').trim(),
+      files: stat.success ? stat.stdout.split('\n').filter(Boolean) : [],
+      shortStat: shortStat.success ? shortStat.stdout.trim() : '',
+    },
+  };
+}
+
+async function executeDiffTask(payload) {
+  const { repoPath, token, file } = payload;
+  if (!file) return { success: false, error: 'Missing file' };
+
+  let diff = gitSync(['diff', 'HEAD', '--', file], repoPath, GIT_TIMEOUT, token);
+  if (!diff.success || !diff.stdout) {
+    diff = gitSync(['diff', '--staged', '--', file], repoPath, GIT_TIMEOUT, token);
+  }
+  return { success: true, diff: diff.success ? diff.stdout : '' };
+}
+
 async function executeSwitchBranchTask(payload) {
   const { repoId, repoPath, token, branch } = payload;
   const result = gitSync(['checkout', branch], repoPath, GIT_LONG_TIMEOUT, token);
@@ -601,11 +674,16 @@ function handleMessage(msg) {
 async function handleTask(type, payload, correlationId) {
   // Read-only queries (status/branches/browse) mogen naast een draaiende sync
   // draaien, anders krijgt het dashboard steeds "Agent busy" terug.
-  if (type === MessageType.GET_STATUS || type === MessageType.GET_BRANCHES || type === MessageType.BROWSE_DIR) {
+  if (type === MessageType.GET_STATUS || type === MessageType.GET_BRANCHES
+      || type === MessageType.GET_REPO_DATA || type === MessageType.GET_COMMIT
+      || type === MessageType.GET_DIFF || type === MessageType.BROWSE_DIR) {
     try {
       let result;
       if (type === MessageType.GET_STATUS) result = await executeStatusTask(payload);
       else if (type === MessageType.GET_BRANCHES) result = await executeBranchesTask(payload);
+      else if (type === MessageType.GET_REPO_DATA) result = await executeRepoDataTask(payload);
+      else if (type === MessageType.GET_COMMIT) result = await executeCommitTask(payload);
+      else if (type === MessageType.GET_DIFF) result = await executeDiffTask(payload);
       else result = await executeBrowseTask(payload);
       sendMessage(MessageType.TASK_COMPLETED, { repoId: payload && payload.repoId, ...result }, correlationId);
     } catch (err) {
@@ -654,6 +732,15 @@ async function handleTask(type, payload, correlationId) {
         break;
       case MessageType.GET_BRANCHES:
         result = await executeBranchesTask(payload);
+        break;
+      case MessageType.GET_REPO_DATA:
+        result = await executeRepoDataTask(payload);
+        break;
+      case MessageType.GET_COMMIT:
+        result = await executeCommitTask(payload);
+        break;
+      case MessageType.GET_DIFF:
+        result = await executeDiffTask(payload);
         break;
       case MessageType.SWITCH_BRANCH:
         result = await executeSwitchBranchTask(payload);

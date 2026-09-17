@@ -21,7 +21,7 @@ const { langList, isSupportedLang, DEFAULT_LANG } = require('../lib/i18n');
 const { apiRequest } = require('../lib/github-api');
 const { logSync } = require('../lib/db-helpers');
 const { GIT_TIMEOUT, GIT_LONG_TIMEOUT } = require('../lib/constants');
-const { isRepoLocal, getOnlineNodeForRepo, nodeRepoStatus, nodeRepoBranches, nodeSwitchBranch } = require('../lib/node-repo');
+const { isRepoLocal, getOnlineNodeForRepo, nodeRepoStatus, nodeRepoData, nodeRepoBranches, nodeSwitchBranch } = require('../lib/node-repo');
 
 const router = express.Router();
 
@@ -175,7 +175,7 @@ router.get('/repos/:id', isApiAuth, async (req, res) => {
     if (!repo) return res.status(404).json(apiErr('Repository niet gevonden.', 'NOT_FOUND'));
 
     const status = await apiRepoStatus(pool, repo);
-    const data = isRepoLocal(repo) ? await getRepoDataAsync(repo.path) : { gitStatus: '', changedFiles: '', logEntries: '' };
+    const data = isRepoLocal(repo) ? await getRepoDataAsync(repo.path) : await nodeRepoData(pool, repo.id);
     const logs = await pool.query(
       'SELECT * FROM sync_logs WHERE repo_id = ? ORDER BY created_at DESC LIMIT 50',
       [req.params.id]

@@ -35,7 +35,7 @@ const { sendNotification } = require('../lib/notify');
 const { apiRequest } = require('../lib/github-api');
 const { logSync } = require('../lib/db-helpers');
 const { GIT_TIMEOUT, GIT_LONG_TIMEOUT } = require('../lib/constants');
-const { isRepoLocal, getOnlineNodeForRepo, getOfflineAgentRepoIds, nodeRepoStatus } = require('../lib/node-repo');
+const { isRepoLocal, getOnlineNodeForRepo, getOfflineAgentRepoIds, nodeRepoStatus, nodeRepoData, nodeRepoCommit, nodeRepoDiff } = require('../lib/node-repo');
 
 const router = express.Router();
 
@@ -416,7 +416,7 @@ router.get('/status/:id', async (req, res) => {
     if (!repo) return res.status(404).json({ error: 'Repo niet gevonden' });
 
     const status = await repoStatusWithNode(pool, repo);
-    const data = isRepoLocal(repo) ? await getRepoDataAsync(repo.path) : { gitStatus: '', changedFiles: '', logEntries: '' };
+    const data = isRepoLocal(repo) ? await getRepoDataAsync(repo.path) : await nodeRepoData(pool, repo.id);
     const cleanRemote = require('../lib/git').cleanRemoteUrl(status.remote);
     status.remote = cleanRemote;
 
@@ -460,7 +460,7 @@ router.get('/view/:id', async (req, res) => {
     }
 
     const status = await repoStatusWithNode(pool, repo);
-    const data = isRepoLocal(repo) ? await getRepoDataAsync(repo.path) : { gitStatus: '', changedFiles: '', logEntries: '' };
+    const data = isRepoLocal(repo) ? await getRepoDataAsync(repo.path) : await nodeRepoData(pool, repo.id);
 
     const logs = await pool.query(
       'SELECT * FROM sync_logs WHERE repo_id = ? ORDER BY created_at DESC LIMIT 50',
@@ -496,6 +496,11 @@ router.get('/diff/:id', async (req, res) => {
     const file = req.query.file;
     if (!file) return res.status(400).json({ error: 'Geen bestand opgegeven' });
 
+    if (!isRepoLocal(repo)) {
+      const nodeDiff = await nodeRepoDiff(pool, repo.id, file);
+      if (nodeDiff !== null) return res.json({ file, diff: nodeDiff });
+    }
+
     const { token } = await getRepoToken(pool, repo);
     const diff = git(['diff', 'HEAD', '--', file], repo.path, GIT_TIMEOUT, { token })
       || git(['diff', '--staged', '--', file], repo.path, GIT_TIMEOUT, { token })
@@ -513,6 +518,12 @@ router.get('/commit/:id', async (req, res) => {
 
     const commit = req.query.commit;
     if (!commit) return res.status(400).json({ error: 'Geen commit hash opgegeven' });
+
+    if (!isRepoLocal(repo)) {
+      const nodeCommit = await nodeRepoCommit(pool, repo.id, commit);
+      if (nodeCommit) return res.json(nodeCommit);
+      return res.status(404).json({ error: 'Commit niet gevonden' });
+    }
 
     const log = git(`log -1 --format="%H%n%an%n%ae%n%ad%n%s%n%b" ${commit}`, repo.path);
     if (!log) return res.status(404).json({ error: 'Commit niet gevonden' });
