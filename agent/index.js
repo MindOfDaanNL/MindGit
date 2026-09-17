@@ -43,7 +43,10 @@ const GIT_USER_NAME = 'MindFramework Auto-Sync';
 
 // Auto-update: agent controleert deze (publieke) GitHub repo op updates.
 const UPDATE_REPO = process.env.UPDATE_REPO || 'MindOfPersonal/MindGit_agent';
-const UPDATE_BRANCH = process.env.UPDATE_BRANCH || 'main';
+const UPDATE_BRANCH = process.env.UPDATE_BRANCH || 'master';
+// Sommige installs staan op 'main' terwijl de repo 'master' heet (of andersom).
+// Probeer daarom de geconfigureerde branch plus de gangbare varianten.
+const UPDATE_BRANCHES = [UPDATE_BRANCH, 'master', 'main'].filter((b, i, a) => a.indexOf(b) === i);
 const UPDATE_PATH = process.env.UPDATE_PATH || ''; // submap in de repo (bv. 'agent')
 const UPDATE_INTERVAL = parseInt(process.env.UPDATE_INTERVAL || '3600000', 10); // 1 uur
 
@@ -606,7 +609,8 @@ function sendMessage(type, payload, correlationId = null) {
 
 function handleMessage(msg) {
   if (!validateAgentMessage(msg)) {
-    log('warn', 'Invalid message received', msg);
+    // Nooit de volledige payload loggen: daar kan een GitHub-token in zitten.
+    log('warn', 'Invalid message received', { type: msg && msg.type, correlationId: msg && msg.correlationId });
     return;
   }
 
@@ -889,9 +893,9 @@ function getLocalVersion() {
   }
 }
 
-function remoteRawUrl(file) {
+function remoteRawUrl(file, branch) {
   const prefix = UPDATE_PATH ? UPDATE_PATH.replace(/^\/+|\/+$/g, '') + '/' : '';
-  return `https://raw.githubusercontent.com/${UPDATE_REPO}/${UPDATE_BRANCH}/${prefix}${file}`;
+  return `https://raw.githubusercontent.com/${UPDATE_REPO}/${branch || UPDATE_BRANCH}/${prefix}${file}`;
 }
 
 function fetchRaw(url) {
@@ -923,11 +927,11 @@ function compareVersions(a, b) {
   return 0;
 }
 
-async function applyUpdate(remoteVersion) {
+async function applyUpdate(remoteVersion, branch) {
   const files = ['index.js', 'package.json', 'package-lock.json', 'lib/agent-protocol.js'];
   let updated = 0;
   for (const file of files) {
-    const content = await fetchRaw(remoteRawUrl(file));
+    const content = await fetchRaw(remoteRawUrl(file, branch));
     if (content === null) {
       log('warn', 'Update: bestand niet te downloaden', { file });
       continue;
@@ -954,18 +958,24 @@ async function applyUpdate(remoteVersion) {
 async function checkForUpdates() {
   try {
     const local = getLocalVersion();
-    const pkgRaw = await fetchRaw(remoteRawUrl('package.json'));
-    if (pkgRaw === null) {
-      log('warn', 'Update-check mislukt: remote package.json niet bereikbaar', { repo: UPDATE_REPO, branch: UPDATE_BRANCH });
+    let branch = null;
+    let remote = '';
+    for (const b of UPDATE_BRANCHES) {
+      const pkgRaw = await fetchRaw(remoteRawUrl('package.json', b));
+      if (pkgRaw === null) continue;
+      branch = b;
+      try { remote = JSON.parse(pkgRaw).version || ''; } catch { /* ongeldige JSON */ }
+      break;
+    }
+    if (!branch) {
+      log('warn', 'Update-check mislukt: remote package.json niet bereikbaar', { repo: UPDATE_REPO, branches: UPDATE_BRANCHES });
       return;
     }
-    let remote = '';
-    try { remote = JSON.parse(pkgRaw).version || ''; } catch { /* ongeldige JSON */ }
-    log('info', 'Update-check', { local: local || 'onbekend', remote: remote || 'onbekend', repo: UPDATE_REPO });
+    log('info', 'Update-check', { local: local || 'onbekend', remote: remote || 'onbekend', repo: UPDATE_REPO, branch });
     if (!remote) return;
     if (compareVersions(remote, local) > 0) {
       log('info', 'Nieuwe versie beschikbaar', { local, remote });
-      await applyUpdate(remote);
+      await applyUpdate(remote, branch);
     }
   } catch (err) {
     log('warn', 'Update-check fout', { error: err.message });

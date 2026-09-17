@@ -199,7 +199,7 @@ LOG_LEVEL=info
 
 # Optional: Auto-update vanuit een publieke GitHub repo (check bij start + elk uur)
 UPDATE_REPO=MindOfPersonal/MindGit_agent
-UPDATE_BRANCH=main
+UPDATE_BRANCH=master
 # UPDATE_PATH=agent
 # UPDATE_INTERVAL=3600000
 EOF
