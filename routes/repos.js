@@ -47,13 +47,13 @@ const syncLimiter = require('express-rate-limit')({
 
 // Status voor een repo: node-only repo's (pad bestaat niet op de server) halen
 // hun status bij een online node, de rest lokaal zoals voorheen.
-async function repoStatusWithNode(pool, repo) {
+async function repoStatusWithNode(pool, repo, opts) {
   if (!isRepoLocal(repo)) {
     const st = await nodeRepoStatus(pool, repo.id);
     if (st) return st;
   }
   const { token } = await getRepoToken(pool, repo);
-  return getRepoStatusAsync(repo.path, token);
+  return getRepoStatusAsync(repo.path, token, opts);
 }
 
 // --- Routes ---------------------------------------------------------------
@@ -66,7 +66,7 @@ router.get('/', async (req, res) => {
     const offlineAgentRepoIds = await getOfflineAgentRepoIds(pool, req.session.user.id);
 
     const enriched = await Promise.all(repos.map(async (r) => {
-      const st = await repoStatusWithNode(pool, r);
+      const st = await repoStatusWithNode(pool, r, { skipFetch: true });
       const account = r.account_id ? accountById.get(r.account_id) : null;
       return { ...r, ...st, account, agentOffline: offlineAgentRepoIds.has(r.id) };
     }));

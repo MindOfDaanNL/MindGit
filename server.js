@@ -283,7 +283,7 @@ async function emitAllRepoStatusForUser(socket, userId) {
     const repos = await pool.query('SELECT * FROM repos WHERE user_id = ? ORDER BY group_name, name', [userId]);
     for (const r of repos) {
       const { token } = await getRepoToken(pool, r);
-      const st = await getRepoStatusAsync(r.path, token);
+      const st = await getRepoStatusAsync(r.path, token, { skipFetch: true });
       const rd = await getRepoDataAsync(r.path);
       socket.emit('repo-update', {
         id: r.id, name: r.name, path: r.path, remote: r.remote,
