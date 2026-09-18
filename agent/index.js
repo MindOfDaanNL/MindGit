@@ -645,6 +645,18 @@ function handleMessage(msg) {
       handleTask(MessageType.GET_BRANCHES, msg.payload, correlationId);
       break;
 
+    case MessageType.GET_REPO_DATA:
+      handleTask(MessageType.GET_REPO_DATA, msg.payload, correlationId);
+      break;
+
+    case MessageType.GET_COMMIT:
+      handleTask(MessageType.GET_COMMIT, msg.payload, correlationId);
+      break;
+
+    case MessageType.GET_DIFF:
+      handleTask(MessageType.GET_DIFF, msg.payload, correlationId);
+      break;
+
     case MessageType.BROWSE_DIR:
       handleTask(MessageType.BROWSE_DIR, msg.payload, correlationId);
       break;
