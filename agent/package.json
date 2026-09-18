@@ -1,6 +1,6 @@
 {
   "name": "@mindgit/agent",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "MindGit Distributed Repository Sync Agent",
   "main": "index.js",
   "bin": {
