@@ -237,24 +237,37 @@ Instellen in het `.env` van de agent:
 
 ```
 # Publieke GitHub repo met de agent-bestanden
-UPDATE_REPO=MindOfPersonal/MindGit_agent
+UPDATE_REPO=MindOfPersonal/Mindgit-agent
 UPDATE_BRANCH=master
 # UPDATE_PATH=agent            # als de bestanden in een submap staan
 # UPDATE_INTERVAL=3600000      # check-interval in ms (default 1 uur)
+# UPDATE_VERIFY=true           # verifieer sha256 uit update-manifest.json
 ```
 
 **Hoe het werkt:**
 - De agent leest zijn eigen `package.json`-versie en vergelijkt die met
   `package.json` in de repo (`raw.githubusercontent.com`).
-- Staat er een **hogere** versie in de repo, dan downloadt de agent
-  `index.js`, `package.json`, `package-lock.json` en `lib/agent-protocol.js`,
-  schrijft ze over de lokale bestanden heen en herstart zichzelf.
-- De service (systemd / nssm / PM2) start de agent daarna automatisch opnieuw.
+- Staat er een **hogere** versie in de repo, dan leest de agent
+  `update-manifest.json` (een sha256 per bestand), downloadt elk bestand,
+  **verifieert de hash** en schrijft het atomisch weg (met `.bak`-backup en
+  rollback bij een fout). Veranderde `package.json` → best-effort `npm install`.
+- De agent herstart zichzelf; de service (systemd / nssm / PM2) start hem daarna
+  automatisch opnieuw.
+
+> De agent (v2) heeft ook een CLI: `node index.js doctor` controleert Node, Git,
+> npm, `.env`, schrijfrechten en de coordinator-bereikbaarheid. `node index.js
+> config` toont de gevalideerde configuratie en `node index.js update` forceert
+> een update-check.
 
 > ⚠️ **Belangrijk:** zet in de repo alleen vertrouwde code. De agent voert wat er
 > in die repo staat direct uit. En vergeet niet het `version`-veld in
 > `package.json` **op te hogen** bij elke wijziging — anders ziet de agent geen
-> verschil.
+> verschil. Draai daarna `npm run manifest` om `update-manifest.json` bij te werken.
+
+> ℹ️ **Eenmalige migratie:** draait er nog de oude agent (v1)? Die kan zichzelf niet
+> naar de nieuwe modulaire agent bijwerken. Pak op die machine eenmalig het nieuwe
+> pakket uit over de installatiemap (`/agent/download`), draai `npm install --omit=dev`
+> en herstart de service. Daarna gaan alle volgende updates automatisch via deze repo.
 
 ---
 

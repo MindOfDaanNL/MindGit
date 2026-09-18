@@ -1,5 +1,12 @@
 'use strict';
 
+// Wire-protocol tussen de MindGit coordinator en de agent.
+//
+// BELANGRIJK: dit bestand wordt ook door het hoofdproject (MindGit) gebruikt
+// (`require('../agent/lib/agent-protocol')` in lib/sync-orchestrator.js en
+// lib/node-repo.js). Houd de berichtnamen, waarden en PROTOCOL_VERSION daarom
+// exact gelijk. Voeg alleen nieuwe dingen toe; verander nooit bestaande waarden.
+
 const PROTOCOL_VERSION = '1.0';
 
 const MessageType = {
@@ -47,6 +54,16 @@ const TaskAction = {
   SWITCH_BRANCH: 'switch_branch',
   RESOLVE_CONFLICT: 'resolve_conflict',
 };
+
+// Berichten die alleen lezen en dus naast een lopende taak mogen draaien.
+const READ_ONLY_TYPES = new Set([
+  MessageType.GET_STATUS,
+  MessageType.GET_BRANCHES,
+  MessageType.GET_REPO_DATA,
+  MessageType.GET_COMMIT,
+  MessageType.GET_DIFF,
+  MessageType.BROWSE_DIR,
+]);
 
 function createMessage(type, payload, correlationId = null) {
   return {
@@ -160,6 +177,7 @@ module.exports = {
   PROTOCOL_VERSION,
   MessageType,
   TaskAction,
+  READ_ONLY_TYPES,
   createMessage,
   parseMessage,
   createSyncRepoPayload,

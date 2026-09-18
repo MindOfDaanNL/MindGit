@@ -1,23 +1,22 @@
 @echo off
-REM MindGit Agent - Windows Installer  (v2.4)
+REM MindGit Agent v2 - Windows Installer
 REM Run as Administrator for system-wide install, or without for user install
 REM
 REM Usage:
-REM   install-windows.bat [--system|--user] [--dir=PATH] [--coordinator=URL] [--node-key=KEY]
+REM   install-windows.bat [--system^|--user] [--dir=PATH] [--coordinator=URL] [--node-key=KEY]
 REM
 REM Works in two scenarios:
-REM   1) Full agent map present next to this script  - files are copied locally.
-REM   2) Standalone script only  - the agent package (mindgit-agent.tar.gz) is
+REM   1) Full agent map present next to this script - files are copied locally.
+REM   2) Standalone script only - the agent package (mindgit-agent.tar.gz) is
 REM      downloaded from COORDINATOR_URL. Requires Windows 10 1803+ (tar + curl).
 
 setlocal enabledelayedexpansion
 
-echo [VERSION] install-windows.bat v2.4
+echo [VERSION] install-windows.bat v3.0
 echo.
-echo   MindGit Agent - Windows Installer
+echo   MindGit Agent v2 - Windows Installer
 echo.
 
-REM ---------------- Parse arguments ----------------
 set "COORDINATOR_URL="
 set "NODE_KEY="
 set "CUSTOM_DIR="
@@ -42,29 +41,26 @@ echo Options:
 echo   --system           Install system-wide - requires Administrator
 echo   --user             Install for current user - default
 echo   --dir=PATH         Custom install directory
-echo   --coordinator=URL  Coordinator URL - e.g. https://minddev.nl
+echo   --coordinator=URL  Coordinator URL - e.g. http://server:3000
 echo   --node-key=KEY     Node key from dashboard - Nodes ^> Add Node
 echo   --help             Show this help
 exit /b 0
 
 :ARGS_DONE
 
-REM Strip trailing slash from coordinator URL
 if defined COORDINATOR_URL (
     if "!COORDINATOR_URL:~-1!"=="/" set "COORDINATOR_URL=!COORDINATOR_URL:~0,-1!"
 )
 
-REM If arguments did not get through (e.g. PowerShell mangling), ask interactively.
 if not defined COORDINATOR_URL (
     echo.
-    set /p COORDINATOR_URL="Coordinator URL [default: https://minddev.nl]: "
+    set /p COORDINATOR_URL="Coordinator URL [default: http://localhost:3000]: "
 )
-if "%COORDINATOR_URL%"=="" set "COORDINATOR_URL=https://minddev.nl"
+if "%COORDINATOR_URL%"=="" set "COORDINATOR_URL=http://localhost:3000"
 if not defined NODE_KEY (
     set /p NODE_KEY="Enter node key - from dashboard - Nodes ^> Add Node: "
 )
 
-REM ---------------- Prerequisites ----------------
 where node >nul 2>nul
 if %errorlevel% neq 0 (
     echo [ERROR] Node.js is not installed or not in PATH.
@@ -73,7 +69,6 @@ if %errorlevel% neq 0 (
     exit /b 1
 )
 
-REM Read node version without for/f-inline-commands (more robust).
 set "NODE_VERSION="
 set "NODE_MAJOR="
 node --version > "%TEMP%\mindgit-nodever.txt" 2>nul
@@ -107,7 +102,6 @@ if %errorlevel% neq 0 (
 )
 echo [OK] Git found
 
-REM ---------------- Determine install location ----------------
 if defined CUSTOM_DIR (
     set "INSTALL_DIR=%CUSTOM_DIR%"
 ) else (
@@ -124,7 +118,6 @@ if defined CUSTOM_DIR (
     )
 )
 
-REM Vraag interactief naar een eigen installatiemap (behalve bij --system/--dir).
 if not defined CUSTOM_DIR (
     if not "%SYSTEM_INSTALL%"=="true" (
         echo.
@@ -134,11 +127,8 @@ if not defined CUSTOM_DIR (
 )
 
 echo [INFO] Installing to: %INSTALL_DIR%
-
-REM ---------------- Create install directory ----------------
 if not exist "%INSTALL_DIR%" mkdir "%INSTALL_DIR%"
 
-REM ---------------- Get the agent files ----------------
 set "LOCAL_AGENT_INDEX=%~dp0..\index.js"
 if exist "%LOCAL_AGENT_INDEX%" goto :COPY_LOCAL
 if not defined COORDINATOR_URL goto :NO_SOURCE
@@ -153,7 +143,6 @@ echo [INFO] Downloading agent package from %COORDINATOR_URL%/agent/download ^(po
 where curl >nul 2>nul
 if %errorlevel% equ 0 goto :DL_CURL
 
-REM Fallback for older Windows without curl.exe
 powershell -NoProfile -ExecutionPolicy Bypass -Command "(New-Object System.Net.WebClient).DownloadFile('%COORDINATOR_URL%/agent/download','%TGZ%')"
 goto :DL_VALIDATE
 
@@ -161,9 +150,6 @@ goto :DL_VALIDATE
 curl -fsSL "%COORDINATOR_URL%/agent/download" -o "%TGZ%"
 
 :DL_VALIDATE
-REM Validatie: een tar.gz begint met 0x1f 0x8b (gzip magic bytes). Een
-REM foutpagina (bijv. 502 tijdens een server-herstart) is HTML en zou tar
-REM laten crashen met "not in gzip format".
 set "GZ_OK=false"
 if not exist "%TGZ%" goto :DL_NOT_OK
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$b=[System.IO.File]::ReadAllBytes('%TGZ%'); if($b.Length -ge 2 -and $b[0] -eq 31 -and $b[1] -eq 139){exit 0}else{exit 1}"
@@ -177,14 +163,13 @@ if %DL_ATTEMPT% lss 3 (
     goto :DL_RETRY
 )
 echo [ERROR] Kon een geldig agent-pakket niet downloaden van %COORDINATOR_URL%.
-echo Check dat de server draait en bereikbaar is: %COORDINATOR_URL%/agent/download
+echo Check dat de server draait: %COORDINATOR_URL%/agent/download
 pause
 exit /b 1
 
 :EXTRACT
 echo [OK] Downloaded (%TGZ%)
 echo [INFO] Extracting agent package...
-REM Forward-slashes so the built-in tar.exe treats the paths as local.
 tar -xzf "%TGZ:\=/%" -C "%INSTALL_DIR:\=/%"
 if %errorlevel% neq 0 (
     echo [ERROR] Failed to extract the agent package. Windows 10 1803+ required.
@@ -207,23 +192,17 @@ goto :HAVE_AGENT
 
 :NO_SOURCE
 echo [ERROR] Local agent files not found next to this script and no coordinator URL given.
-echo.
-echo Either:
-echo   - Run this script from the agent\scripts folder of the full project, or
-echo   - Pass the URL of your MindGit server:
-echo       install-windows.bat --coordinator=https://minddev.nl
 pause
 exit /b 1
 
 :HAVE_AGENT
 
-REM ---------------- Install npm dependencies ----------------
 echo [INFO] Installing dependencies...
 cd /d "%INSTALL_DIR%"
-npm ci --production >nul 2>&1
+npm ci --omit=dev >nul 2>&1
 if %errorlevel% neq 0 (
     echo [WARN] npm ci failed, trying npm install...
-    npm install --production >nul 2>&1
+    npm install --omit=dev >nul 2>&1
     if %errorlevel% neq 0 (
         echo [ERROR] Failed to install dependencies
         pause
@@ -232,16 +211,15 @@ if %errorlevel% neq 0 (
 )
 echo [OK] Dependencies installed
 
-REM ---------------- Create .env template ----------------
 if not exist "%INSTALL_DIR%\.env" (
     echo [INFO] Creating .env template...
-    > "%INSTALL_DIR%\.env" echo # MindGit Agent Configuration
-    >> "%INSTALL_DIR%\.env" echo # Get these values from the MindGit dashboard - Nodes ^> Add Node
+    > "%INSTALL_DIR%\.env" echo # MindGit Agent v2 configuration
+    >> "%INSTALL_DIR%\.env" echo # Values from the MindGit dashboard - Nodes ^> Add Node
     >> "%INSTALL_DIR%\.env" echo.
     if defined COORDINATOR_URL (
         >> "%INSTALL_DIR%\.env" echo COORDINATOR_URL=%COORDINATOR_URL%
     ) else (
-        >> "%INSTALL_DIR%\.env" echo COORDINATOR_URL=https://minddev.nl
+        >> "%INSTALL_DIR%\.env" echo COORDINATOR_URL=http://localhost:3000
     )
     if defined NODE_KEY (
         >> "%INSTALL_DIR%\.env" echo NODE_KEY=%NODE_KEY%
@@ -249,37 +227,30 @@ if not exist "%INSTALL_DIR%\.env" (
         >> "%INSTALL_DIR%\.env" echo NODE_KEY=your-node-key-from-dashboard
     )
     >> "%INSTALL_DIR%\.env" echo.
-    >> "%INSTALL_DIR%\.env" echo # Optional: Git timeouts
+    >> "%INSTALL_DIR%\.env" echo LOG_LEVEL=info
     >> "%INSTALL_DIR%\.env" echo GIT_TIMEOUT=15000
     >> "%INSTALL_DIR%\.env" echo GIT_LONG_TIMEOUT=30000
+    >> "%INSTALL_DIR%\.env" echo GIT_MAX_RETRIES=2
     >> "%INSTALL_DIR%\.env" echo.
-    >> "%INSTALL_DIR%\.env" echo # Optional: Log level
-    >> "%INSTALL_DIR%\.env" echo LOG_LEVEL=info
-    >> "%INSTALL_DIR%\.env" echo.
-    >> "%INSTALL_DIR%\.env" echo # Optional: Auto-update vanuit een publieke GitHub repo - check bij start + elk uur
-    >> "%INSTALL_DIR%\.env" echo UPDATE_REPO=MindOfPersonal/MindGit_agent
+    >> "%INSTALL_DIR%\.env" echo UPDATE_ENABLED=true
+    >> "%INSTALL_DIR%\.env" echo UPDATE_REPO=MindOfPersonal/Mindgit-agent
     >> "%INSTALL_DIR%\.env" echo UPDATE_BRANCH=master
-    >> "%INSTALL_DIR%\.env" echo # UPDATE_PATH=agent
-    >> "%INSTALL_DIR%\.env" echo # UPDATE_INTERVAL=3600000
+    >> "%INSTALL_DIR%\.env" echo UPDATE_INTERVAL=3600000
+    >> "%INSTALL_DIR%\.env" echo UPDATE_VERIFY=true
     echo [OK] .env template created at %INSTALL_DIR%\.env
 )
 
-REM ---------------- Read values from .env (for service config) ----------------
 for /f "usebackq tokens=1,* delims==" %%a in ("%INSTALL_DIR%\.env") do (
     if /i "%%a"=="COORDINATOR_URL" if not defined COORDINATOR_URL set "COORDINATOR_URL=%%b"
     if /i "%%a"=="NODE_KEY" if not defined NODE_KEY set "NODE_KEY=%%b"
 )
 
-REM ---------------- Start helper for auto-start ----------------
-REM The agent loads .env itself (agent/index.js), so this helper only needs
-REM to run node from the install directory.
 if not exist "%INSTALL_DIR%\start-agent.bat" (
     > "%INSTALL_DIR%\start-agent.bat" echo @echo off
     >> "%INSTALL_DIR%\start-agent.bat" echo cd /d "%%~dp0"
     >> "%INSTALL_DIR%\start-agent.bat" echo node index.js
 )
 
-REM ---------------- Choose installation type ----------------
 echo.
 echo [INFO] Choose installation type:
 echo   1 - Windows Service - requires nssm, recommended for servers
@@ -328,10 +299,10 @@ echo   Installation Complete!
 echo.
 echo Next steps:
 echo 1. Edit %INSTALL_DIR%\.env with your coordinator URL and node key
-echo 2. Get the node key from the MindGit dashboard - Nodes ^> Add Node
-echo 3. Start the agent:
+echo 2. Verify: node "%INSTALL_DIR%\index.js" doctor
+echo 3. Start the agent
 if "%CHOICE%"=="1" echo    net start MindGitAgent
 if "%CHOICE%"=="2" echo    will auto-start at logon - or run: "%INSTALL_DIR%\start-agent.bat"
 if "%CHOICE%"=="3" echo    "%INSTALL_DIR%\start-agent.bat"
 echo.
-pause
+pause

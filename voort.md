@@ -206,6 +206,12 @@ default https://minddev.nl), `README.md`, `Docs/README.md`, `Docs/nodes.md`, `vi
   index.js/package.json/package-lock.json/lib/agent-protocol.js, overschrijven, herstart.
   Getest met mock-server (1.0.0 → 1.1.0 update + herstart). Installer-.env-templates +
   `Docs/nodes.md` bijgewerkt. **Niet gecommit.**
+- [x] **Agent v2** — nieuwe, uitgebreidere agent in de losse repo `Mindgit-agent`, 100%
+  protocol-compatibel (v1.0) en 1-op-1 overgezet naar `MindGit/agent`. Extra's: zod-config,
+  pino-logging met token-redactie, async git met timeout/abort/retry, reconnect+ping/pong,
+  CLI (`doctor`/`config`/`update`), capabilities in `agent_info`, self-update met
+  sha256-manifest + rollback (`UPDATE_REPO` default `MindOfPersonal/Mindgit-agent`).
+  36 tests incl. end-to-end protocol- en update-tests. **Niet gecommit.**
 - [x] **Installers** — install-windows.bat v2.4 / install-linux.sh: interactieve prompts
   (map, coordinator default `https://minddev.nl`), download retry + gzip-validatie, CRLF.
 - [ ] **Agent op de doel-machines bijwerken** (Windows-node + Linux-node): de geïnstalleerde
