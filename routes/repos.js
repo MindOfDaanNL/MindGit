@@ -225,11 +225,33 @@ router.post('/create', async (req, res) => {
 
 router.get('/add', async (req, res) => {
   const accounts = await listAccountsMeta(pool, req.session.user.id);
-  res.render('add-repo', { accounts, browseRoot: BROWSE_ROOTS[0] || '/home' });
+  const allNodes = await listNodes(pool, req.session.user.id);
+  const nodes = (allNodes || []).filter((n) => n.status === 'online');
+  res.render('add-repo', { accounts, browseRoot: BROWSE_ROOTS[0] || '/home', nodes });
 });
 
 router.post('/add', async (req, res) => {
   const { name, localPath, remote, groupName, accountId } = req.body;
+  const agentId = req.body.agentId ? parseInt(req.body.agentId, 10) : null;
+
+  let targetNode = null;
+  if (agentId) {
+    try {
+      const [n] = await pool.query('SELECT * FROM nodes WHERE id = ? AND user_id = ?', [agentId, req.session.user.id]);
+      if (!n) {
+        req.flash('error', 'Geselecteerde agent bestaat niet.');
+        return res.redirect('/repos/add');
+      }
+      if (n.status !== 'online') {
+        req.flash('error', `Agent "${n.name}" is offline.`);
+        return res.redirect('/repos/add');
+      }
+      targetNode = n;
+    } catch (err) {
+      req.flash('error', 'Agent selectie mislukt.');
+      return res.redirect('/repos/add');
+    }
+  }
 
   if (!name || !localPath) {
     req.flash('error', 'Naam en pad zijn verplicht.');
@@ -237,22 +259,29 @@ router.post('/add', async (req, res) => {
   }
 
   try {
-    const absolutePath = path.resolve(localPath);
+    let absolutePath;
 
-    if (!isWithinRoots(absolutePath, BROWSE_ROOTS)) {
-      req.flash('error', 'Pad valt buiten de toegestane mappen.');
-      return res.redirect('/repos/add');
-    }
+    if (targetNode) {
+      // Pad is op de doel-machine, niet op de server. Niet resolven/valideren.
+      absolutePath = String(localPath).replace(/[\\/]+$/, '');
+    } else {
+      absolutePath = path.resolve(localPath);
 
-    if (!fs.existsSync(absolutePath)) {
-      req.flash('error', 'Pad bestaat niet.');
-      return res.redirect('/repos/add');
-    }
+      if (!isWithinRoots(absolutePath, BROWSE_ROOTS)) {
+        req.flash('error', 'Pad valt buiten de toegestane mappen.');
+        return res.redirect('/repos/add');
+      }
 
-    if (!isGitRepo(absolutePath)) {
-      git('init', absolutePath);
-      git(['config', 'user.email', 'mindframework@auto.sync'], absolutePath);
-      git(['config', 'user.name', 'MindFramework Auto-Sync'], absolutePath);
+      if (!fs.existsSync(absolutePath)) {
+        req.flash('error', 'Pad bestaat niet.');
+        return res.redirect('/repos/add');
+      }
+
+      if (!isGitRepo(absolutePath)) {
+        git('init', absolutePath);
+        git(['config', 'user.email', 'mindframework@auto.sync'], absolutePath);
+        git(['config', 'user.name', 'MindFramework Auto-Sync'], absolutePath);
+      }
     }
 
     let remoteShort = '';
@@ -270,6 +299,25 @@ router.post('/add', async (req, res) => {
       if (def) account_id_for_repo = def.id;
     }
     if (!account_id_for_repo) account_id_for_repo = null; // voorkom account_id=0 (FK-violatie)
+
+    // Toevoegen op een agent (doel-machine): geen git-operaties op de server.
+    // De remote wordt op de agent gezet zodra de sync-taak draait.
+    if (targetNode) {
+      await pool.query(
+        'INSERT INTO repos (user_id, account_id, name, path, remote, group_name) VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE name=VALUES(name), remote=VALUES(remote), group_name=VALUES(group_name), account_id=VALUES(account_id)',
+        [req.session.user.id, account_id_for_repo, name, absolutePath, remoteShort, groupName || '']
+      );
+      const [row] = await pool.query('SELECT id FROM repos WHERE user_id = ? AND path = ?', [req.session.user.id, absolutePath]);
+      const repoId = row ? row.id : null;
+      if (repoId) {
+        await assignRepoToNode(pool, targetNode.id, repoId, 'bidirectional', false, absolutePath);
+        // Alleen syncen als er een remote is; anders zou de agent een ongeldige
+        // remote-URL zetten. Zonder remote blijft het een lokale node-repo.
+        if (remoteShort) await scheduleSyncForNodeRepo(targetNode.id, repoId, 'sync');
+      }
+      req.flash('success', `Repository "${name}" toegevoegd op agent "${targetNode.name}".`);
+      return res.redirect('/repos');
+    }
 
     if (remoteShort) {
       const existingRemote = git('remote get-url origin', absolutePath);
