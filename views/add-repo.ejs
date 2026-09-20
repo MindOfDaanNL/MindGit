@@ -22,6 +22,13 @@
     <form method="POST" action="/repos/add">
       <%- (typeof csrfInput !== 'undefined' ? csrfInput : '') %>
       <div class="form-group">
+        <label for="githubPicker"><%= t('add.pickGithub') %></label>
+        <select id="githubPicker">
+          <option value=""><%= t('add.pickGithubPlaceholder') %></option>
+        </select>
+        <span class="help-text" id="githubPickerHelp"><%= t('add.pickGithubHint') %></span>
+      </div>
+      <div class="form-group">
         <label for="agentId"><%= t('add.target') %></label>
         <select id="agentId" name="agentId">
           <option value=""><%= t('add.serverDefault') %></option>
@@ -54,7 +61,7 @@
       <div class="form-group">
         <label for="localPath"><%= t('field.localPath') %></label>
         <input type="text" id="localPath" name="localPath" required placeholder="<%= t('placeholder.localPath') %>" autocomplete="off">
-        <span class="help-text"><%= t('field.localPathHint') %></span>
+        <span class="help-text"><%= t('add.localPathHint') %></span>
         <div class="folder-browser" id="folderBrowser">
           <div class="fb-breadcrumbs" id="fbBreadcrumbs"></div>
           <div class="fb-list" id="fbList">
@@ -96,6 +103,7 @@ var currentPath = '<%= typeof browseRoot !== "undefined" && browseRoot ? browseR
 var browseRootPath = currentPath;
 var selectedFolder = null;
 var agentId = ''; // '' = server, anders node-id
+var entryMeta = {};
 
 function L(key) { return (window.I18N && window.I18N[key]) || key; }
 
@@ -120,14 +128,14 @@ function buildBreadcrumbs(fullPath) {
   var root = browseRootPath || '/';
   var parts = relParts(fullPath, root);
   var rootLabel = root === '/' ? '/' : root;
-  var html = '<a href="#" onclick="navigateTo(\'' + root.replace(/'/g, "\\'") + '\')">' + esc(rootLabel) + '</a>';
+  var html = '<a href="#" data-path="' + esc(root) + '" onclick="navigateTo(this.dataset.path)">' + esc(rootLabel) + '</a>';
   var built = root.replace(/\/+$/, '');
   for (var i = 0; i < parts.length; i++) {
     built += '/' + parts[i];
     if (i === parts.length - 1) {
       html += '<span class="fb-sep">/</span><span class="fb-current">' + esc(parts[i]) + '</span>';
     } else {
-      html += '<span class="fb-sep">/</span><a href="#" onclick="navigateTo(\'' + built.replace(/'/g, "\\'") + '\')">' + esc(parts[i]) + '</a>';
+      html += '<span class="fb-sep">/</span><a href="#" data-path="' + esc(built) + '" onclick="navigateTo(this.dataset.path)">' + esc(parts[i]) + '</a>';
     }
   }
   return html;
@@ -160,9 +168,10 @@ function renderEntries(data) {
     return;
   }
 
+  entryMeta = {};
   var html = '';
   if (data.parent !== null && data.parent !== data.path) {
-    html += '<div class="fb-entry" onclick="navigateTo(\'' + data.parent.replace(/'/g, "\\'") + '\')">';
+    html += '<div class="fb-entry" data-parent="' + esc(data.parent) + '" onclick="navigateTo(this.dataset.parent)">';
     html += '<span class="fb-icon">&#8617;</span>';
     html += '<span class="fb-name" style="color:var(--text-muted)">' + L('loaderBack') + '</span>';
     html += '</div>';
@@ -171,7 +180,8 @@ function renderEntries(data) {
   for (var i = 0; i < data.entries.length; i++) {
     var e = data.entries[i];
     if (e.type === 'dir') {
-      html += '<div class="fb-entry' + (selectedFolder === e.path ? ' selected' : '') + '" onclick="openFolder(\'' + e.path.replace(/'/g, "\\'") + '\')" ondblclick="navigateTo(\'' + e.path.replace(/'/g, "\\'") + '\')" data-path="' + e.path.replace(/'/g, "\\'") + '">';
+      entryMeta[e.path] = { remote: e.remote || '', name: e.name };
+      html += '<div class="fb-entry' + (selectedFolder === e.path ? ' selected' : '') + '" data-path="' + esc(e.path) + '" onclick="openFolder(this)" ondblclick="navigateTo(this.dataset.path)">';
       html += '<span class="fb-icon">&#128193;</span>';
       html += '<span class="fb-name">' + escapeHtml(e.name) + '/</span>';
       if (e.hasGit) html += '<span class="fb-tag git-tag">GIT</span>';
@@ -186,11 +196,21 @@ function renderEntries(data) {
   list.innerHTML = html;
 }
 
-function openFolder(folderPath) {
+function applyDetectedRemote(folderPath) {
+  var meta = entryMeta[folderPath];
+  if (!meta || !meta.remote) return;
+  document.getElementById('remote').value = meta.remote;
+  var nameInput = document.getElementById('name');
+  if (!nameInput.value.trim()) nameInput.value = meta.remote.split('/').pop();
+}
+
+function openFolder(el) {
+  var folderPath = el.dataset.path;
   selectedFolder = folderPath;
   document.getElementById('fbSelectedPath').style.display = 'flex';
   document.getElementById('fbSelectedText').textContent = folderPath;
   document.getElementById('localPath').value = folderPath;
+  applyDetectedRemote(folderPath);
 
   var entries = document.querySelectorAll('.fb-entry');
   for (var i = 0; i < entries.length; i++) {
@@ -201,11 +221,56 @@ function openFolder(folderPath) {
 function selectFolder() {
   if (selectedFolder) {
     document.getElementById('localPath').value = selectedFolder;
+    applyDetectedRemote(selectedFolder);
   }
 }
 
 function escapeHtml(text) {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+var githubPicker = document.getElementById('githubPicker');
+var pickerPlaceholder = "<%= t('add.pickGithubPlaceholder') %>";
+var pickerLoading = "<%= t('add.pickGithubLoading') %>";
+var pickerEmpty = "<%= t('add.pickGithubEmpty') %>";
+var pickerError = "<%= t('add.pickGithubError') %>";
+
+function loadGithubRepos() {
+  if (!githubPicker) return;
+  var accountSelect = document.getElementById('accountId');
+  var accountId = accountSelect ? accountSelect.value : '';
+  githubPicker.innerHTML = '<option value="">' + esc(pickerLoading) + '</option>';
+  fetch('/repos/github-repos' + (accountId ? '?accountId=' + encodeURIComponent(accountId) : ''))
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      if (data.error) {
+        githubPicker.innerHTML = '<option value="">' + esc(data.error) + '</option>';
+        return;
+      }
+      if (!data.repos || !data.repos.length) {
+        githubPicker.innerHTML = '<option value="">' + esc(pickerEmpty) + '</option>';
+        return;
+      }
+      var html = '<option value="">' + esc(pickerPlaceholder) + '</option>';
+      data.repos.forEach(function(r) {
+        html += '<option value="' + esc(r.fullName) + '">' + esc(r.fullName) + (r.private ? ' (private)' : '') + '</option>';
+      });
+      githubPicker.innerHTML = html;
+    })
+    .catch(function() {
+      githubPicker.innerHTML = '<option value="">' + esc(pickerError) + '</option>';
+    });
+}
+
+if (githubPicker) {
+  githubPicker.addEventListener('change', function() {
+    if (!this.value) return;
+    document.getElementById('remote').value = this.value;
+    document.getElementById('name').value = this.value.split('/').pop();
+  });
+  var accountSelectEl = document.getElementById('accountId');
+  if (accountSelectEl) accountSelectEl.addEventListener('change', loadGithubRepos);
+  loadGithubRepos();
 }
 
 var agentSelect = document.getElementById('agentId');

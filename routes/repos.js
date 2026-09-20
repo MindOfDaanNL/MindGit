@@ -12,6 +12,7 @@ const {
   isGitRepo,
   getBranch,
   hasUncommittedChanges,
+  getRemoteShort,
   getRepoStatusAsync,
   getRepoDataAsync,
   syncRepo,
@@ -228,6 +229,39 @@ router.get('/add', async (req, res) => {
   const allNodes = await listNodes(pool, req.session.user.id);
   const nodes = (allNodes || []).filter((n) => n.status === 'online');
   res.render('add-repo', { accounts, browseRoot: BROWSE_ROOTS[0] || '/home', nodes });
+});
+
+// Lijst met bestaande GitHub repositories voor het importeren/toevoegen.
+router.get('/github-repos', async (req, res) => {
+  try {
+    let token = null;
+    const accountId = req.query.accountId ? parseInt(req.query.accountId, 10) : null;
+    if (accountId) {
+      const acc = await getAccount(pool, accountId, req.session.user.id);
+      if (acc) token = acc.token;
+    }
+    if (!token) {
+      const def = await getDefaultAccount(pool, req.session.user.id);
+      if (def) token = def.token;
+    }
+    if (!token) {
+      const legacy = await getUserGitHub(pool, req.session.user.id);
+      token = legacy.token;
+    }
+    if (!token) return res.status(400).json({ error: 'Geen GitHub account gekoppeld.' });
+
+    const repos = await apiRequest('GET', '/user/repos?per_page=100&sort=updated&affiliation=owner,collaborator,organization_member', token);
+    const list = (Array.isArray(repos) ? repos : []).map((r) => ({
+      fullName: r.full_name,
+      name: r.name,
+      private: !!r.private,
+      description: r.description || '',
+      cloneUrl: r.clone_url || '',
+    }));
+    res.json({ repos: list });
+  } catch (err) {
+    res.status(500).json({ error: err.message || 'Kon GitHub repositories niet laden.' });
+  }
 });
 
 router.post('/add', async (req, res) => {
@@ -765,7 +799,10 @@ router.get('/browse', (req, res) => {
       try {
         const s = fs.statSync(full);
         if (s.isDirectory()) {
-          dirs.push({ name: entry.name, type: 'dir', path: full, hasGit: fs.existsSync(path.join(full, '.git')) });
+          const hasGit = fs.existsSync(path.join(full, '.git'));
+          const dirEntry = { name: entry.name, type: 'dir', path: full, hasGit };
+          if (hasGit) dirEntry.remote = getRemoteShort(full) || '';
+          dirs.push(dirEntry);
         } else {
           files.push({ name: entry.name, type: 'file', path: full });
         }

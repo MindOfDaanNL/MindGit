@@ -28,6 +28,22 @@ function isWithinAgentRoots(p, roots) {
   });
 }
 
+/** Lees de origin-remote (owner/repo) uit .git/config, indien aanwezig. */
+function readOriginRemote(repoDir) {
+  try {
+    const cfg = fs.readFileSync(path.join(repoDir, '.git', 'config'), 'utf8');
+    const section = cfg.match(/\[remote "origin"\]([\s\S]*?)(?=\n\[|$)/);
+    if (!section) return '';
+    const url = section[1].match(/^\s*url\s*=\s*(.+)$/m);
+    if (!url) return '';
+    const raw = url[1].trim();
+    const m = raw.match(/github\.com[:/](.+?)(?:\.git)?$/);
+    return m ? m[1] : raw.replace(/\.git$/, '');
+  } catch {
+    return '';
+  }
+}
+
 async function executeBrowseTask(payload, runtime) {
   const configuredRoots = agentBrowseRoots(runtime.config);
   const baseRoot = payload && payload.base ? path.resolve(String(payload.base)) : configuredRoots[0];
@@ -55,7 +71,10 @@ async function executeBrowseTask(payload, runtime) {
       try {
         const s = fs.statSync(full);
         if (s.isDirectory()) {
-          dirs.push({ name: entry.name, type: 'dir', path: full, hasGit: fs.existsSync(path.join(full, '.git')) });
+          const hasGit = fs.existsSync(path.join(full, '.git'));
+          const dirEntry = { name: entry.name, type: 'dir', path: full, hasGit };
+          if (hasGit) dirEntry.remote = readOriginRemote(full);
+          dirs.push(dirEntry);
         } else {
           files.push({ name: entry.name, type: 'file', path: full });
         }
