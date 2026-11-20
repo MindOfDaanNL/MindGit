@@ -609,11 +609,7 @@ Released under the [MIT License](LICENSE).
 </p>
 
 <p>
-  <sub>Built by <a href="https://github.com/MindOfDaanNL">@MindOfDaanNL</a> — powered by
-  <a href="https://nodejs.org/">Node.js</a>,
-  <a href="https://expressjs.com/">Express</a>,
-  <a href="https://mariadb.org/">MariaDB</a> and
-  <a href="https://socket.io/">Socket.IO</a>.</sub>
+  <sub>Built by <a href="https://github.com/MindOfDaanNL">MindDevelopment</a>
 </p>
 
 </div>
