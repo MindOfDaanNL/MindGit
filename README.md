@@ -609,7 +609,7 @@ Released under the [MIT License](LICENSE).
 </p>
 
 <p>
-  <sub>Built by <a href="https://github.com/MindOfDaanNL">MindDevelopment</a>
+  <sub>Built by <a href="https://github.com/MindOfDaanNL">MindDevelopment - 2026</a>
 </p>
 
 </div>
