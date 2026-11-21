@@ -55,6 +55,7 @@ const {
   getRepoNodes,
   getUserNodeAssignments,
 } = require('../lib/node');
+const { setUserTheme, THEMES } = require('../lib/theme');
 const { scheduleSyncForNodeRepo, scheduleCloneForNodeRepo, scheduleCreateForNodeRepo, scheduleSyncForAllNodes, dispatchQueryToNode } = require('../lib/sync-orchestrator');
 
 const router = express.Router();
@@ -746,14 +747,17 @@ router.get('/watch', async (req, res) => {
 
 router.get('/settings', async (req, res) => {
   const accounts = await listAccountsMeta(pool, req.session.user.id);
-  const [user] = await pool.query('SELECT github_user, language FROM users WHERE id = ?', [req.session.user.id]);
+  const [user] = await pool.query('SELECT github_user, language, theme FROM users WHERE id = ?', [req.session.user.id]);
   const currentLang = isSupportedLang(user && user.language) ? user.language : DEFAULT_LANG;
+  const currentTheme = (user && user.theme) || 'glacier';
   res.render('settings', {
     accounts,
     githubUser: user ? user.github_user : '',
     token: '',
     langList,
     currentLang,
+    currentTheme,
+    availableThemes: THEMES,
   });
 });
 
@@ -822,6 +826,18 @@ router.post('/settings/language', async (req, res) => {
     req.flash('error', 'Opslaan mislukt.');
     res.redirect('/repos/settings');
   }
+});
+
+router.post('/settings/theme', async (req, res) => {
+  const { theme } = req.body;
+  const selectedTheme = THEMES.includes(theme) ? theme : 'glacier';
+  try {
+    await setUserTheme(pool, req.session.user.id, selectedTheme);
+    req.flash('success', 'Thema opgeslagen.');
+  } catch (err) {
+    req.flash('error', 'Opslaan mislukt.');
+  }
+  res.redirect('/repos/settings');
 });
 
 // Legacy single-token endpoint (backwards compatible, schrijft naar users tabel)

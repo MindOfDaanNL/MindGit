@@ -27,6 +27,7 @@ const { logSync, ensureApiTokenTable, cleanupApiTokens, cleanupOldSyncLogs } = r
 const { AUTO_SYNC_INTERVAL, NODE_STALE_AFTER_MS, NODE_SWEEP_INTERVAL_MS } = require('./lib/constants');
 const { setSocketIO, setupAgentWebSocket, processQueue, triggerAutoSync } = require('./lib/sync-orchestrator');
 const { resetAllNodesOffline, sweepStaleNodes } = require('./lib/node');
+const { getUserTheme, setUserTheme, getThemeCss, THEMES, getGlobalChristmasStatus, setGlobalChristmasStatus } = require('./lib/theme');
 
 const corsMiddleware = require('cors')({
   origin: true,
@@ -286,6 +287,32 @@ app.use((req, res, next) => {
     res.cookie('XSRF-TOKEN', res.locals.csrfToken, { httpOnly: false, sameSite: 'lax' });
   }
   next();
+});
+
+// --- Theme middleware ------------------------------------------------------
+app.use(async (req, res, next) => {
+  const globalChristmas = await getGlobalChristmasStatus(pool);
+  let theme = req.session.user ? await getUserTheme(pool, req.session.user.id) : 'glacier';
+  
+  // Override with Christmas theme if enabled and before Dec 26
+  const today = new Date();
+  const isChristmasSeason = today.getMonth() === 11 && today.getDate() <= 26;
+  if (globalChristmas && isChristmasSeason) {
+    theme = 'kerst';
+  }
+  
+  res.locals.theme = theme;
+  res.locals.themeCss = getThemeCss(theme);
+  res.locals.availableThemes = THEMES;
+  res.locals.christmasEnabledGlobally = globalChristmas;
+  next();
+});
+
+// Theme CSS endpoint
+app.get('/theme.css', async (req, res) => {
+  const theme = req.session.user ? await getUserTheme(pool, req.session.user.id) : 'glacier';
+  res.setHeader('Content-Type', 'text/css');
+  res.send(getThemeCss(theme));
 });
 
 // --- i18n middleware ------------------------------------------------------

@@ -15,7 +15,7 @@
     <p class="subtitle"><%= t('language.sectionDesc') %></p>
 
     <form method="POST" action="/repos/settings/language">
-      <%- (typeof csrfInput !== 'undefined' ? csrfInput : '') %>
+      <input type="hidden" name="_csrf" value="<%= typeof csrfToken !== 'undefined' ? csrfToken : '' %>">
       <div class="form-group">
         <label for="language"><%= t('language.label') %></label>
         <select id="language" name="language">
@@ -23,6 +23,32 @@
             <option value="<%= l.code %>" <%= currentLang === l.code ? 'selected' : '' %>><%= l.label %></option>
           <% }); %>
         </select>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary"><%= t('button.save') %></button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Thema selectie -->
+  <div class="form-card">
+    <h2><%= t('theme.sectionTitle') %></h2>
+    <p class="subtitle"><%= t('theme.sectionDesc') %></p>
+
+    <form method="POST" action="/repos/settings/theme">
+      <input type="hidden" name="_csrf" value="<%= typeof csrfToken !== 'undefined' ? csrfToken : '' %>">
+      <div class="form-group">
+        <label for="theme"><%= t('theme.label') %></label>
+        <select id="theme" name="theme">
+          <% (availableThemes || []).forEach(function(theme) { %>
+            <option value="<%= theme %>" <%= currentTheme === theme ? 'selected' : '' %>><%= theme.charAt(0).toUpperCase() + theme.slice(1) %></option>
+          <% }); %>
+        </select>
+        <% if (christmasEnabledGlobally) { %>
+          <div class="help-text" style="margin-top: 8px; padding: 8px; background: rgba(255, 153, 204, 0.1); border-radius: 4px; border-left: 3px solid #ff99cc;">
+            Kerstthema is globaal ingeschakeld en zichtbaar tot 26 december.
+          </div>
+        <% } %>
       </div>
       <div class="form-actions">
         <button type="submit" class="btn btn-primary"><%= t('button.save') %></button>
