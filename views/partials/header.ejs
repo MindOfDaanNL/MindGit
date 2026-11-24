@@ -25,7 +25,7 @@
   <link rel="stylesheet" href="/style.css<%= typeof cssVersion !== 'undefined' && cssVersion ? '?v=' + cssVersion : '' %>">
   <% if (typeof themeCss !== 'undefined') { %><style><%= themeCss %></style><% } %>
 </head>
-<body class="<%= typeof bodyClass !== 'undefined' ? bodyClass : '' %>"><%= typeof theme !== 'undefined' ? 'theme-' + theme + ' ' : '' %>
+<body class="<%= typeof bodyClass !== 'undefined' ? bodyClass : '' %> theme-<%= typeof theme !== 'undefined' ? theme : 'glacier' %>">
   <% var p = typeof page !== 'undefined' ? page : ''; %>
   <header class="topbar" id="topbar">
     <button class="topbar-menu-btn" id="mobileMenuBtn" aria-label="Menu openen">&#9776;</button>
