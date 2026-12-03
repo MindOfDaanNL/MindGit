@@ -59,6 +59,27 @@
   </div>
 </div>
 
+<% if (typeof nodeTask !== 'undefined' && nodeTask) { %>
+<div class="section" id="agentSyncSection" style="border-left:4px solid <%= nodeTask.status === 'failed' ? 'var(--red)' : (nodeTask.status === 'done' ? 'var(--green)' : 'var(--cyan)') %>;">
+  <div class="section-title"><%= t('repoView.agentSyncTitle') %></div>
+  <p class="muted" style="margin:0 0 8px;">
+    <%= t('repoView.agentSyncStatus') %>: <strong><%= nodeTask.status %></strong>
+    <% if (nodeTask.completed_at) { %>
+      &middot; <%= new Date(nodeTask.completed_at).toLocaleString(typeof lang !== 'undefined' && lang === 'en' ? 'en-US' : 'nl-NL') %>
+    <% } %>
+  </p>
+  <% if (nodeTask.result && nodeTask.result.error) { %>
+    <p class="muted" style="margin:0;color:var(--red);white-space:pre-wrap;"><%= nodeTask.result.error %></p>
+  <% } %>
+  <% if (nodeTask.result && nodeTask.result.details) { %>
+    <details style="margin-top:8px;">
+      <summary class="muted" style="cursor:pointer;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:1px;"><%= t('repoView.agentSyncDetails') %></summary>
+      <pre style="white-space:pre-wrap;font-size:12px;margin:8px 0 0;color:var(--text-muted);"><%= nodeTask.result.details %></pre>
+    </details>
+  <% } %>
+</div>
+<% } %>
+
 <div class="section">
   <div class="section-title"><%= t('repoView.editAccountTitle') %></div>
   <form method="POST" action="/repos/edit/<%= repo.id %>" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;">
@@ -99,7 +120,7 @@
   <div id="branchOutput" class="muted" style="margin-top:8px;font-size:12px;"></div>
 </div>
 
-<div class="section" id="conflictPanel" style="display:none;border-left:4px solid var(--red);">
+<div class="section" id="conflictPanel" style="<%= (typeof showConflict !== 'undefined' && showConflict) ? '' : 'display:none;' %>border-left:4px solid var(--red);">
   <div class="section-title" style="color:var(--red);"><%= t('repoView.conflictTitle') %></div>
   <p class="muted"><%= t('repoView.conflictDesc') %></p>
   <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;">
@@ -338,6 +359,33 @@ function updateUI(data) {
   metaStatus.innerHTML = html;
 }
 
+function taskLooksLikeConflict(result) {
+  if (!result) return false;
+  if (result.reason === 'conflict') return true;
+  if (Array.isArray(result.conflictFiles) && result.conflictFiles.length > 0) return true;
+  var text = String(result.error || '') + ' ' + String(result.details || '');
+  return /would be overwritten by merge|Please commit your changes or stash them|untracked working tree files would be overwritten|merge conflict/i.test(text);
+}
+
+async function waitForSyncTask(taskId) {
+  if (!taskId) return null;
+  var start = Date.now();
+  while (Date.now() - start < 300000) {
+    await new Promise(function(resolve) { setTimeout(resolve, 1500); });
+    try {
+      var res = await fetch('/repos/sync-task/' + taskId);
+      if (!res.ok) continue;
+      var data = await res.json();
+      if (data.task && (data.task.status === 'done' || data.task.status === 'failed')) {
+        return data.task;
+      }
+    } catch (e) {
+      // tijdelijk netwerkprobleem: volgende poll opnieuw proberen
+    }
+  }
+  return null;
+}
+
 async function syncThisRepo() {
   var el = document.getElementById('syncConsole');
   el.innerHTML = '';
@@ -357,11 +405,28 @@ async function syncThisRepo() {
     });
     var result = await res.json();
 
-    if (result.ok) {
+    if (result.queued) {
+      addConsoleLine(I18N.syncQueued, 'info');
+      var task = await waitForSyncTask(result.taskId);
+      if (!task) {
+        addConsoleLine(I18N.syncTimeout, 'danger');
+      } else {
+        var taskResult = task.result || {};
+        if (task.status === 'done' && taskResult.success !== false) {
+          addConsoleLine(I18N.syncComplete, 'success');
+          document.getElementById('conflictPanel').style.display = 'none';
+        } else {
+          addConsoleLine(I18N.syncFailedRepo + (taskResult.error || taskResult.reason || I18N.unknownReason), 'danger');
+          if (taskLooksLikeConflict(taskResult)) {
+            document.getElementById('conflictPanel').style.display = 'block';
+          }
+        }
+      }
+    } else if (result.ok) {
       addConsoleLine(I18N.syncComplete, 'success');
       document.getElementById('conflictPanel').style.display = 'none';
     } else {
-      addConsoleLine(I18N.syncFailedRepo + (result.reason || I18N.unknownReason), 'danger');
+      addConsoleLine(I18N.syncFailedRepo + (result.error || result.reason || I18N.unknownReason), 'danger');
       if (result.reason === 'conflict') {
         document.getElementById('conflictPanel').style.display = 'block';
       }

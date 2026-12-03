@@ -56,7 +56,7 @@ const {
   getUserNodeAssignments,
 } = require('../lib/node');
 const { setUserTheme, THEMES } = require('../lib/theme');
-const { scheduleSyncForNodeRepo, scheduleCloneForNodeRepo, scheduleCreateForNodeRepo, scheduleSyncForAllNodes, dispatchQueryToNode } = require('../lib/sync-orchestrator');
+const { scheduleSyncForNodeRepo, scheduleCloneForNodeRepo, scheduleCreateForNodeRepo, scheduleSyncForAllNodes, dispatchQueryToNode, isConflictResult } = require('../lib/sync-orchestrator');
 
 const router = express.Router();
 
@@ -498,10 +498,15 @@ router.post('/sync/:id', syncLimiter, async (req, res) => {
     if (!isRepoLocal(repo)) {
       const nodeId = await getOnlineNodeForRepo(pool, repo.id);
       if (nodeId) {
-        await scheduleSyncForNodeRepo(nodeId, repo.id, 'sync', commitMessage, 5);
+        const taskId = await scheduleSyncForNodeRepo(nodeId, repo.id, 'sync', commitMessage, 5);
         if (io) io.to(`repo-${repo.id}`).emit('sync-log', { msg: 'Sync naar node gepland', type: 'info' });
-        return res.json({ ok: true, queued: true, nodeId });
+        return res.json({ ok: true, queued: true, nodeId, taskId });
       }
+      return res.status(409).json({
+        ok: false,
+        reason: 'node-offline',
+        error: 'Geen online agent gevonden voor deze repository.',
+      });
     }
 
     const { token } = await getRepoToken(pool, repo);
@@ -520,6 +525,29 @@ router.post('/sync/:id', syncLimiter, async (req, res) => {
     res.json(result);
   } catch (err) {
     res.status(500).json({ error: 'Sync mislukt.' });
+  }
+});
+
+// Status van een geplande node-sync. De repo-pagina pollt dit na een sync
+// zodat "queued" niet als "voltooid" wordt getoond.
+router.get('/sync-task/:id', async (req, res) => {
+  try {
+    const [task] = await pool.query(
+      `SELECT q.id, q.repo_id, q.action, q.status, q.result, q.created_at, q.started_at, q.completed_at
+       FROM node_sync_queue q
+       JOIN repos r ON r.id = q.repo_id
+       WHERE q.id = ? AND r.user_id = ?`,
+      [req.params.id, req.session.user.id]
+    );
+    if (!task) return res.status(404).json({ error: 'Sync-taak niet gevonden.' });
+
+    let result = task.result;
+    if (typeof result === 'string') {
+      try { result = JSON.parse(result); } catch { result = null; }
+    }
+    res.json({ ok: true, task: { ...task, result } });
+  } catch (err) {
+    res.status(500).json({ error: 'Kan sync-taak niet ophalen.' });
   }
 });
 
@@ -604,6 +632,35 @@ router.get('/view/:id', async (req, res) => {
     const currentAccount = repo.account_id ? accounts.find((a) => a.id === repo.account_id) : null;
     const tagsByRepo = await getTagsForRepos(pool, [repo.id]);
 
+    // Laatste agent-taak + toewijzingsstatus tonen voor node-only repo's.
+    let nodeTask = null;
+    let nodeAssignment = null;
+    if (!isRepoLocal(repo)) {
+      const [task] = await pool.query(
+        `SELECT id, action, status, result, created_at, started_at, completed_at
+         FROM node_sync_queue WHERE repo_id = ? ORDER BY id DESC LIMIT 1`,
+        [repo.id]
+      );
+      if (task) {
+        let result = task.result;
+        if (typeof result === 'string') {
+          try { result = JSON.parse(result); } catch { result = null; }
+        }
+        nodeTask = { ...task, result };
+      }
+      const [assignment] = await pool.query(
+        `SELECT node_id, last_status, last_error, last_synced, node_path
+         FROM node_repos WHERE repo_id = ? ORDER BY last_synced DESC LIMIT 1`,
+        [repo.id]
+      );
+      nodeAssignment = assignment || null;
+    }
+
+    const showConflict = !!(
+      (nodeTask && nodeTask.status === 'failed' && isConflictResult(nodeTask.result))
+      || (nodeAssignment && nodeAssignment.last_status === 'conflict')
+    );
+
     res.render('repo-view', {
       repo: { ...repo, ...status },
       tags: tagsByRepo.get(repo.id) || [],
@@ -613,6 +670,9 @@ router.get('/view/:id', async (req, res) => {
       gitStatus: data.gitStatus,
       accounts,
       currentAccount,
+      nodeTask,
+      nodeAssignment,
+      showConflict,
       lang: req.session.user && req.session.user.language ? req.session.user.language : DEFAULT_LANG,
     });
   } catch (err) {

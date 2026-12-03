@@ -11294,7 +11294,7 @@ Read file /opt/mindgit/voort.md, lines 1-266
 121: `agent/index.js` (.env-loader + read-only queries naast sync + BROWSE_DIR/browse),
 122: `agent/lib/agent-protocol.js` (BROWSE_DIR + createBrowsePayload), `agent/scripts/install-windows.bat`
 123: (v2.4, CRLF, retry+gzip-validatie), `agent/scripts/install-linux.sh` (prompts, retry+gzip-validatie,
-124: default https://minddev.nl), `README.md`, `Docs/README.md`, `Docs/nodes.md`, `views/nodes.ejs`
+124: default https://minddevelopment.nl), `README.md`, `Docs/README.md`, `Docs/nodes.md`, `views/nodes.ejs`
 125: (herstructurering + download-knoppen), `views/create-repo.ejs` (agent-selector + agent folder browser),
 126: `views/dashboard.ejs` (Agent Offline sectie), `lib/i18n.js`, `lib/sync-orchestrator.js`
 127: (dispatchQueryToNode), `routes/repos.js` (node-browse route, create-op-agent, agentOffline, node-routing),
@@ -11386,7 +11386,7 @@ Read file /opt/mindgit/voort.md, lines 1-266
 213:   sha256-manifest + rollback (`UPDATE_REPO` default `MindOfPersonal/Mindgit-agent`).
 214:   36 tests incl. end-to-end protocol- en update-tests. **Niet gecommit.**
 215: - [x] **Installers** — install-windows.bat v2.4 / install-linux.sh: interactieve prompts
-216:   (map, coordinator default `https://minddev.nl`), download retry + gzip-validatie, CRLF.
+216:   (map, coordinator default `https://minddevelopment.nl`), download retry + gzip-validatie, CRLF.
 217: - [ ] **Agent op de doel-machines bijwerken** (Windows-node + Linux-node): de geïnstalleerde
 218:   agenten zijn ouder en kennen `browse_dir` nog niet → browse/agent-selector geeft "timeout"
 219:   tot de agent is bijgewerkt (opnieuw `/agent/download` uitpakken over de install-map, agent herstarten).

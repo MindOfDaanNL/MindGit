@@ -45,8 +45,10 @@ const {
   queueSyncTask,
   getNodeByKeyHash,
   updateNodeHeartbeat,
+  updateNodeRepoStatus,
 } = require('../lib/node');
-const { scheduleSyncForNodeRepo, scheduleCloneForNodeRepo, scheduleCreateForNodeRepo, scheduleSyncForAllNodes } = require('../lib/sync-orchestrator');
+const { scheduleSyncForNodeRepo, scheduleCloneForNodeRepo, scheduleCreateForNodeRepo, scheduleSyncForAllNodes, dispatchQueryToNode } = require('../lib/sync-orchestrator');
+const { MessageType, createResolveConflictPayload } = require('../agent/lib/agent-protocol');
 
 const router = express.Router();
 
@@ -409,9 +411,10 @@ router.post('/repos/:id/sync', isApiAuth, async (req, res) => {
     if (!isRepoLocal(repo)) {
       const nodeId = await getOnlineNodeForRepo(pool, repo.id);
       if (nodeId) {
-        await scheduleSyncForNodeRepo(nodeId, repo.id, 'sync', commitMessage, 5);
-        return res.json(apiOk({ ok: true, queued: true, nodeId }));
+        const taskId = await scheduleSyncForNodeRepo(nodeId, repo.id, 'sync', commitMessage, 5);
+        return res.json(apiOk({ ok: true, queued: true, nodeId, taskId }));
       }
+      return res.status(409).json(apiErr('Geen online agent gevonden voor deze repository.', 'NODE_OFFLINE'));
     }
 
     const { token } = await getRepoToken(pool, repo);
@@ -524,6 +527,36 @@ router.post('/repos/:id/resolve-conflict', isApiAuth, async (req, res) => {
   try {
     const [repo] = await pool.query('SELECT * FROM repos WHERE id = ? AND user_id = ?', [req.params.id, req.sessionUser.id]);
     if (!repo) return res.status(404).json(apiErr('Repository niet gevonden.', 'NOT_FOUND'));
+
+    // Node-only repo: laat de agent het conflict oplossen en pushen.
+    if (!isRepoLocal(repo)) {
+      const nodeId = await getOnlineNodeForRepo(pool, repo.id);
+      if (!nodeId) {
+        return res.status(409).json(apiErr('Agent is offline; conflict kan niet worden opgelost.', 'NODE_OFFLINE'));
+      }
+      const assignment = await getNodeTokenForRepo(pool, nodeId, repo.id);
+      if (!assignment || !assignment.token) {
+        return res.status(400).json(apiErr('Geen GitHub-token beschikbaar voor deze repository op de agent.', 'NO_TOKEN'));
+      }
+
+      const payload = createResolveConflictPayload({
+        id: repo.id,
+        path: assignment.repo.node_path || assignment.repo.path,
+      }, assignment.token, strategy);
+      const nodeResult = await dispatchQueryToNode(nodeId, MessageType.RESOLVE_CONFLICT, payload, 120000);
+
+      if (!nodeResult.success) {
+        await updateNodeRepoStatus(pool, nodeId, repo.id, 'conflict', nodeResult.error || 'Conflict oplossing mislukt');
+        if (nodeResult.error === 'Push failed after conflict resolution') {
+          return res.status(400).json(apiErr('Push mislukt na conflict oplossing.', 'PUSH_FAILED'));
+        }
+        return res.status(400).json(apiErr(nodeResult.error || 'Conflict oplossing mislukt.', 'MERGE_FAILED'));
+      }
+
+      await updateNodeRepoStatus(pool, nodeId, repo.id, strategy === 'abort' ? 'pending' : 'success', null);
+      await logSync(repo.id, 'resolve', `Conflict opgelost (${strategy}) op agent`);
+      return res.json(apiOk(nodeResult));
+    }
 
     const { token } = await getRepoToken(pool, repo);
     const result = await resolveConflict(repo.path, strategy, token);
