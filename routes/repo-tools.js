@@ -2,7 +2,17 @@
 
 const express = require('express');
 const pool = require('../db');
-const { isRepoLocal, getOnlineNodeForRepo } = require('../lib/node-repo');
+const {
+  isRepoLocal,
+  getOnlineNodeForRepo,
+  nodeChanges,
+  nodeStageFiles,
+  nodeUnstageFiles,
+  nodeDiscardFiles,
+  nodeCommitFiles,
+  nodeGetGitignore,
+  nodeSetGitignore,
+} = require('../lib/node-repo');
 const { getRepoToken } = require('../lib/settings');
 const { logSync } = require('../lib/db-helpers');
 const {
@@ -28,21 +38,16 @@ async function loadRepo(req) {
   return rows && rows[0] ? rows[0] : null;
 }
 
-function localOnly(res, repo) {
-  if (!isRepoLocal(repo)) {
-    res.status(409).json({ ok: false, error: 'Deze repository staat alleen op een agent; staging is alleen lokaal op de server beschikbaar.' });
-    return true;
-  }
-  return false;
-}
-
 // --- Staging / selectief committen ---------------------------------------
 
 router.get('/changes/:id', async (req, res) => {
   try {
     const repo = await loadRepo(req);
     if (!repo) return res.status(404).json({ ok: false, error: 'Repository niet gevonden.' });
-    if (localOnly(res, repo)) return;
+    if (!isRepoLocal(repo)) {
+      const remote = await nodeChanges(pool, repo.id);
+      return res.json(remote);
+    }
 
     const [{ files, warnings }, gitignore] = await Promise.all([
       getChangedFilesDetailed(repo.path),
@@ -57,7 +62,10 @@ router.get('/changes/:id', async (req, res) => {
 router.post('/changes/:id/stage', async (req, res) => {
   const repo = await loadRepo(req);
   if (!repo) return res.status(404).json({ ok: false, error: 'Repository niet gevonden.' });
-  if (localOnly(res, repo)) return;
+  if (!isRepoLocal(repo)) {
+    const result = await nodeStageFiles(pool, repo.id, req.body.files);
+    return res.status(result.ok ? 200 : 400).json(result);
+  }
   const result = await stageFiles(repo.path, req.body.files);
   res.status(result.ok ? 200 : 400).json(result);
 });
@@ -65,7 +73,10 @@ router.post('/changes/:id/stage', async (req, res) => {
 router.post('/changes/:id/unstage', async (req, res) => {
   const repo = await loadRepo(req);
   if (!repo) return res.status(404).json({ ok: false, error: 'Repository niet gevonden.' });
-  if (localOnly(res, repo)) return;
+  if (!isRepoLocal(repo)) {
+    const result = await nodeUnstageFiles(pool, repo.id, req.body.files);
+    return res.status(result.ok ? 200 : 400).json(result);
+  }
   const result = await unstageFiles(repo.path, req.body.files);
   res.status(result.ok ? 200 : 400).json(result);
 });
@@ -73,7 +84,11 @@ router.post('/changes/:id/unstage', async (req, res) => {
 router.post('/changes/:id/discard', async (req, res) => {
   const repo = await loadRepo(req);
   if (!repo) return res.status(404).json({ ok: false, error: 'Repository niet gevonden.' });
-  if (localOnly(res, repo)) return;
+  if (!isRepoLocal(repo)) {
+    const result = await nodeDiscardFiles(pool, repo.id, req.body.files);
+    if (result.ok) await logSync(repo.id, 'discard', `Wijzigingen teruggezet: ${(req.body.files || []).join(', ')}`);
+    return res.status(result.ok ? 200 : 400).json(result);
+  }
   const result = await discardFiles(repo.path, req.body.files);
   if (result.ok) await logSync(repo.id, 'discard', `Wijzigingen teruggezet: ${(req.body.files || []).join(', ')}`);
   res.status(result.ok ? 200 : 400).json(result);
@@ -83,9 +98,16 @@ router.post('/changes/:id/commit', async (req, res) => {
   try {
     const repo = await loadRepo(req);
     if (!repo) return res.status(404).json({ ok: false, error: 'Repository niet gevonden.' });
-    if (localOnly(res, repo)) return;
-
     const { message, files, push } = req.body;
+
+    if (!isRepoLocal(repo)) {
+      const result = await nodeCommitFiles(pool, repo.id, files, message, push);
+      if (!result.ok) return res.status(400).json(result);
+      await logSync(repo.id, 'commit', message);
+      if (result.pushed) await logSync(repo.id, 'push', 'Pushed selected commit via agent');
+      return res.json({ ok: true, pushed: result.pushed });
+    }
+
     const result = await commitSelected(repo.path, files, message);
     if (!result.ok) return res.status(400).json(result);
 
@@ -111,14 +133,21 @@ router.post('/changes/:id/commit', async (req, res) => {
 router.get('/gitignore/:id', async (req, res) => {
   const repo = await loadRepo(req);
   if (!repo) return res.status(404).json({ ok: false, error: 'Repository niet gevonden.' });
-  if (localOnly(res, repo)) return;
+  if (!isRepoLocal(repo)) {
+    const result = await nodeGetGitignore(pool, repo.id);
+    return res.json({ ok: result.ok, content: result.content || '', error: result.error });
+  }
   res.json({ ok: true, content: await readGitignore(repo.path) });
 });
 
 router.post('/gitignore/:id', async (req, res) => {
   const repo = await loadRepo(req);
   if (!repo) return res.status(404).json({ ok: false, error: 'Repository niet gevonden.' });
-  if (localOnly(res, repo)) return;
+  if (!isRepoLocal(repo)) {
+    const result = await nodeSetGitignore(pool, repo.id, req.body.content);
+    if (result.ok) await logSync(repo.id, 'gitignore', '.gitignore bijgewerkt op agent');
+    return res.status(result.ok ? 200 : 400).json(result);
+  }
   const result = await writeGitignore(repo.path, req.body.content);
   if (result.ok) await logSync(repo.id, 'gitignore', '.gitignore bijgewerkt');
   res.status(result.ok ? 200 : 400).json(result);

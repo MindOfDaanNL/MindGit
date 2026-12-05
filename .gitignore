@@ -83,6 +83,8 @@ test-results/
 
 # --- Mappen voor development ----------------------------------------------
 Dev/
+AGENTS.md
+deep-analyse.md
 
 # --- Persoonlijke tutorials / notities ------------------------------------
 tutorial.md
