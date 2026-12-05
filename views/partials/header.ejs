@@ -50,58 +50,58 @@
       <nav class="sidebar-nav">
         <div class="nav-section"><%= t('nav.main') %></div>
         <a href="/repos" class="<%= p === 'dashboard' ? 'active' : '' %>">
-          <span class="nav-icon">&#9632;</span> <%= t('nav.dashboard') %>
+          <span class="nav-icon">DB</span> <%= t('nav.dashboard') %>
         </a>
         <a href="/repos/create" class="<%= p === 'create' ? 'active' : '' %>">
           <span class="nav-icon">+</span> <%= t('nav.newRepo') %>
         </a>
         <a href="/repos/add" class="<%= p === 'add' ? 'active' : '' %>">
-          <span class="nav-icon">&#8618;</span> <%= t('nav.addRepo') %>
+          <span class="nav-icon">AD</span> <%= t('nav.addRepo') %>
         </a>
         <div class="nav-section"><%= t('nav.actions') %></div>
-        <form method="POST" action="/repos/sync-all" onsubmis="return window.I18N && window.I18N.syncAllConfirm ? confirm(window.I18N.syncAllConfirm) : true;">
+        <form method="POST" action="/repos/sync-all" onsubmit="return window.I18N && window.I18N.syncAllConfirm ? confirm(window.I18N.syncAllConfirm) : true;">
           <input type="hidden" name="_csrf" value="<%= typeof csrfToken !== 'undefined' ? csrfToken : '' %>">
           <button type="submit" class="nav-action-btn">
-            <span class="nav-icon">&#8635;</span> <%= t('nav.syncAll') %>
+            <span class="nav-icon">SY</span> <%= t('nav.syncAll') %>
           </button>
         </form>
         <a href="/repos/watch" class="<%= p === 'watch' ? 'active' : '' %>">
-          <span class="nav-icon">&#128260;</span> <%= t('nav.autoSyncWatch') %>
+          <span class="nav-icon">SW</span> <%= t('nav.autoSyncWatch') %>
         </a>
         <div class="nav-section"><%= t('nav.insight') %></div>
         <a href="/repos/prs" class="<%= p === 'prs' ? 'active' : '' %>">
-          <span class="nav-icon">&#128196;</span> <%= t('nav.prs') %>
+          <span class="nav-icon">PR</span> <%= t('nav.prs') %>
         </a>
         <a href="/repos/issues" class="<%= p === 'issues' ? 'active' : '' %>">
-          <span class="nav-icon">&#128204;</span> <%= t('nav.issues') %>
+          <span class="nav-icon">IS</span> <%= t('nav.issues') %>
         </a>
         <a href="/repos/releases" class="<%= p === 'releases' ? 'active' : '' %>">
-          <span class="nav-icon">&#127991;</span> <%= t('nav.releases') %>
+          <span class="nav-icon">RL</span> <%= t('nav.releases') %>
         </a>
         <a href="/repos/actions" class="<%= p === 'actions' ? 'active' : '' %>">
-          <span class="nav-icon">&#9881;</span> <%= t('nav.actions') %>
+          <span class="nav-icon">AC</span> <%= t('nav.actions') %>
         </a>
         <a href="/repos/activity" class="<%= p === 'activity' ? 'active' : '' %>">
-          <span class="nav-icon">&#128339;</span> <%= t('nav.activity') %>
+          <span class="nav-icon">AC</span> <%= t('nav.activity') %>
         </a>
         <a href="/repos/stats" class="<%= p === 'stats' ? 'active' : '' %>">
-          <span class="nav-icon">&#128200;</span> <%= t('nav.stats') %>
+          <span class="nav-icon">ST</span> <%= t('nav.stats') %>
         </a>
         <div class="nav-section"><%= t('nav.settings') %></div>
         <a href="/repos/settings/webhooks" class="<%= p === 'webhooks' ? 'active' : '' %>">
-          <span class="nav-icon">&#128276;</span> <%= t('nav.webhooks') %>
+          <span class="nav-icon">WH</span> <%= t('nav.webhooks') %>
         </a>
         <a href="/repos/settings/notifications" class="<%= p === 'notifications' ? 'active' : '' %>">
-          <span class="nav-icon">&#128276;</span> Discord
+          <span class="nav-icon">DC</span> Discord
         </a>
         <a href="/repos/settings/backup" class="<%= p === 'backup' ? 'active' : '' %>">
-          <span class="nav-icon">&#128190;</span> <%= t('nav.backup') %>
+          <span class="nav-icon">BK</span> <%= t('nav.backup') %>
         </a>
         <a href="/repos/nodes" class="<%= p === 'nodes' ? 'active' : '' %>">
-          <span class="nav-icon">&#128421;</span> <%= t('nav.nodes') || 'Nodes' %>
+          <span class="nav-icon">ND</span> <%= t('nav.nodes') || 'Nodes' %>
         </a>
         <a href="/repos/settings" class="<%= p === 'settings' ? 'active' : '' %>">
-          <span class="nav-icon">&#9881;</span> <%= t('nav.settings') %>
+          <span class="nav-icon">SE</span> <%= t('nav.settings') %>
         </a>
       </nav>
 

@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title><%= t('login.title') %></title>
   <link rel="stylesheet" href="/style.css?v=4">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📦</text></svg>">
+  <link rel="icon" href="/icons/logo.png" type="image/png">
 </head>
 <body>
   <div class="login-page">
@@ -33,7 +33,7 @@
           <label for="password"><%= t('login.password') %></label>
           <input type="password" id="password" name="password" required placeholder="<%= t('login.passwordPlaceholder') %>">
         </div>
-        <button type="submit" class="btn btn-primary btn-block" style="margin-top:8px"><%= t('login.submit') %></button>
+        <button type="submit" class="btn btn-primary btn-block login-submit"><%= t('login.submit') %></button>
       </form>
     </div>
   </div>

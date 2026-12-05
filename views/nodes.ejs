@@ -19,7 +19,7 @@
 </div>
 <% } %>
 
-<div class="form-container" style="max-width: 1000px;">
+<div class="form-container form-container-wide">
 
   <div class="form-card">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
@@ -95,7 +95,7 @@
           <div>
             <h2 style="margin:0;display:flex;align-items:center;gap:10px;">
               <%= node.name %>
-              <span class="badge badge-green" style="font-size:11px;padding:2px 8px;">🟢 <%= t('nodes.online') || 'Online' %></span>
+              <span class="badge badge-green" style="font-size:11px;padding:2px 8px;"><%= t('nodes.online') || 'Online' %></span>
             </h2>
             <div style="margin-top:4px;font-size:13px;color:var(--text-muted);">
               <span><%= t('nodes.platform') || 'Platform' %>: <strong><%= node.platform %></strong></span>
@@ -162,7 +162,7 @@
           <div>
             <h2 style="margin:0;display:flex;align-items:center;gap:10px;">
               <%= node.name %>
-              <span class="badge badge-gray" style="font-size:11px;padding:2px 8px;">⚫ <%= t('nodes.offline') || 'Offline' %></span>
+              <span class="badge badge-neutral" style="font-size:11px;padding:2px 8px;"><%= t('nodes.offline') || 'Offline' %></span>
             </h2>
             <div style="margin-top:4px;font-size:13px;color:var(--text-muted);">
               <span><%= t('nodes.platform') || 'Platform' %>: <strong><%= node.platform %></strong></span>

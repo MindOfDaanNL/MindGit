@@ -14,9 +14,9 @@
   </div>
 </div>
 
-<div class="section">
-  <form method="GET" action="/repos/issues" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;">
-    <div class="form-group" style="margin:0;min-width:220px;">
+<div class="section issues-filter-panel">
+  <form method="GET" action="/repos/issues" class="filter-panel-form">
+    <div class="form-group filter-panel-group">
       <label for="repoFilter"><%= t('field.repoName') %></label>
       <select id="repoFilter" name="repo" onchange="this.form.submit()">
         <option value=""><%= t('issues.allRepos') %></option>
