@@ -109,7 +109,8 @@ router.get('/create', async (req, res) => {
 });
 
 router.post('/create', async (req, res) => {
-  const { repoName, description, isPrivate, localPath, groupName, accountId } = req.body;
+  const { repoName, description, isPrivate, groupName, accountId } = req.body;
+  let { localPath } = req.body;
   const agentId = req.body.agentId ? parseInt(req.body.agentId, 10) : null;
 
   let targetNode = null;
@@ -131,8 +132,20 @@ router.post('/create', async (req, res) => {
     }
   }
 
-  if (!repoName || !localPath) {
-    req.flash('error', 'Repository naam en lokaal pad zijn verplicht.');
+  if (!repoName) {
+    req.flash('error', 'Repository naam is verplicht.');
+    return res.redirect('/repos/create');
+  }
+
+  // Als geen lokaal pad is ingevuld, gebruik de ingestelde standaardmap.
+  // Voor een agent komt deze uit default_path; voor de hoofdserver uit de eerste BROWSE_ROOTS-map.
+  localPath = String(localPath || '').trim();
+  if (!localPath) {
+    localPath = targetNode?.default_path || BROWSE_ROOTS[0] || '';
+  }
+
+  if (!localPath) {
+    req.flash('error', 'Geen standaardmap ingesteld. Vul een lokaal pad in of stel een browse-map in.');
     return res.redirect('/repos/create');
   }
 
@@ -289,7 +302,8 @@ router.get('/github-repos', async (req, res) => {
 });
 
 router.post('/add', async (req, res) => {
-  const { name, localPath, remote, groupName, accountId } = req.body;
+  const { name, remote, groupName, accountId } = req.body;
+  let { localPath } = req.body;
   const agentId = req.body.agentId ? parseInt(req.body.agentId, 10) : null;
 
   let targetNode = null;
@@ -311,8 +325,20 @@ router.post('/add', async (req, res) => {
     }
   }
 
-  if (!name || !localPath) {
-    req.flash('error', 'Naam en pad zijn verplicht.');
+  if (!name) {
+    req.flash('error', 'Naam is verplicht.');
+    return res.redirect('/repos/add');
+  }
+
+  // Leeg veld = standaardmap: default_path van de gekozen agent,
+  // of de eerste ingestelde server-browse-map.
+  localPath = String(localPath || '').trim();
+  if (!localPath) {
+    localPath = targetNode?.default_path || BROWSE_ROOTS[0] || '';
+  }
+
+  if (!localPath) {
+    req.flash('error', 'Geen standaardmap ingesteld. Vul een lokaal pad in of stel een browse-map in.');
     return res.redirect('/repos/add');
   }
 
