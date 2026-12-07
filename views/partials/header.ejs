@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="csrf-token" content="<%= typeof csrfToken !== 'undefined' ? csrfToken : '' %>">
-  <meta name="theme-color" content="#8b7cff">
+  <meta name="theme-color" content="<%= typeof theme !== 'undefined' && theme === 'kerst' ? '#07130f' : (typeof theme !== 'undefined' && theme === 'dark' ? '#05050d' : '#0a0a1a') %>">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -141,6 +141,110 @@
       </div>
 <script>
 window.I18N = <%- JSON.stringify(typeof i18nClient !== 'undefined' ? i18nClient : {}) %>;
+
+var activeSyncModal = null;
+
+function escSyncModalText(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function setSyncProgress(percent, label) {
+  var safePercent = Math.max(0, Math.min(100, Number(percent) || 0));
+  var bar = document.getElementById('syncProgressBar');
+  var track = bar ? bar.parentElement : null;
+  if (bar) bar.style.width = safePercent + '%';
+  if (track) track.setAttribute('aria-valuenow', String(safePercent));
+  var value = document.getElementById('syncProgressValue');
+  if (value) value.textContent = safePercent + '%';
+  var text = document.getElementById('syncProgressLabel');
+  if (text && label) text.textContent = label;
+}
+
+function addSyncModalLog(message, type) {
+  var list = document.getElementById('syncModalLogs');
+  if (!list) return;
+  var item = document.createElement('div');
+  item.className = 'sync-log-item ' + (type || 'muted');
+  item.textContent = message;
+  list.appendChild(item);
+  list.scrollTop = list.scrollHeight;
+}
+
+function openSyncModal(options) {
+  options = options || {};
+  activeSyncModal = {
+    repoId: options.repoId,
+    repoName: options.repoName || 'Repository',
+    onSync: options.onSync
+  };
+  var modal = document.getElementById('syncModal');
+  if (!modal) return;
+  document.getElementById('syncModalRepo').textContent = activeSyncModal.repoName;
+  document.getElementById('syncModalForm').style.display = '';
+  document.getElementById('syncModalProgress').style.display = 'none';
+  document.getElementById('syncModalError').style.display = 'none';
+  document.getElementById('syncModalSuccess').style.display = 'none';
+  document.getElementById('syncModalLogs').innerHTML = '';
+  document.getElementById('syncModalStart').style.display = '';
+  document.getElementById('syncModalCancel').style.display = '';
+  document.getElementById('syncModalClose').style.display = 'none';
+  document.getElementById('syncModalIcon').textContent = '\u21bb';
+  var input = document.getElementById('syncCommitMessage');
+  input.value = '';
+  modal.style.display = 'flex';
+  document.body.style.overflow = 'hidden';
+  setTimeout(function() { input.focus(); }, 50);
+}
+
+function closeSyncModal(event) {
+  if (event && event.target && event.target !== event.currentTarget) return;
+  var modal = document.getElementById('syncModal');
+  if (!modal) return;
+  modal.style.display = 'none';
+  document.body.style.overflow = '';
+  activeSyncModal = null;
+}
+
+function showSyncModalError(message) {
+  document.getElementById('syncModalProgress').style.display = 'none';
+  document.getElementById('syncModalError').style.display = 'flex';
+  document.getElementById('syncModalErrorText').textContent = message;
+  document.getElementById('syncModalStart').style.display = 'none';
+  document.getElementById('syncModalCancel').style.display = 'none';
+  document.getElementById('syncModalClose').style.display = '';
+  document.getElementById('syncModalIcon').textContent = '\u2715';
+}
+
+function showSyncModalSuccess() {
+  document.getElementById('syncModalProgress').style.display = 'none';
+  document.getElementById('syncModalSuccess').style.display = 'flex';
+  document.getElementById('syncModalStart').style.display = 'none';
+  document.getElementById('syncModalCancel').style.display = 'none';
+  document.getElementById('syncModalClose').style.display = '';
+  document.getElementById('syncModalIcon').textContent = '\u2713';
+}
+
+async function startSharedSync() {
+  if (!activeSyncModal || typeof activeSyncModal.onSync !== 'function') return;
+  var commitMessage = document.getElementById('syncCommitMessage').value.trim();
+  document.getElementById('syncModalForm').style.display = 'none';
+  document.getElementById('syncModalProgress').style.display = '';
+  document.getElementById('syncModalError').style.display = 'none';
+  document.getElementById('syncModalSuccess').style.display = 'none';
+  document.getElementById('syncModalStart').style.display = 'none';
+  document.getElementById('syncModalCancel').style.display = 'none';
+  document.getElementById('syncModalIcon').textContent = '\u21bb';
+  setSyncProgress(10, 'Synchronisatie starten');
+  addSyncModalLog('Voorbereiden van ' + activeSyncModal.repoName, 'info');
+
+  await activeSyncModal.onSync({ commitMessage: commitMessage });
+}
+
 </script>
 <script src="/app.js"></script>
 <script>
@@ -162,7 +266,68 @@ window.I18N = <%- JSON.stringify(typeof i18nClient !== 'undefined' ? i18nClient 
 </script>
 
 <!-- Shared modal for diff/commit detail -->
-<div id="sharedModal" class="modal-overlay" style="display:none;" onclick="closeModal(event)">
+  <div id="syncModal" class="modal-overlay sync-modal-overlay" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="syncModalTitle" onclick="closeSyncModal(event)">
+    <div class="sync-modal" onclick="event.stopPropagation()">
+      <div class="sync-modal-header">
+        <div class="sync-modal-icon" id="syncModalIcon" aria-hidden="true">&#8635;</div>
+        <div>
+          <h2 id="syncModalTitle">Repository synchroniseren</h2>
+          <p id="syncModalRepo">Kies een commitbericht</p>
+        </div>
+        <button type="button" class="sync-modal-close" onclick="closeSyncModal()" aria-label="Sluiten">&times;</button>
+      </div>
+
+      <div id="syncModalForm">
+        <label for="syncCommitMessage">Commitbericht</label>
+        <input type="text" id="syncCommitMessage" maxlength="500" autocomplete="off" placeholder="Leeg laten voor automatisch bericht">
+        <p class="sync-modal-hint">Laat dit leeg om een automatisch tijdstempel te gebruiken.</p>
+      </div>
+
+      <div id="syncModalProgress" class="sync-modal-progress" style="display:none;">
+        <div class="sync-progress-meta">
+          <span id="syncProgressLabel">Synchronisatie starten</span>
+          <strong id="syncProgressValue">10%</strong>
+        </div>
+        <div class="sync-progress-track" role="progressbar" aria-label="Synchronisatievoortgang" aria-valuemin="0" aria-valuemax="100" aria-valuenow="10">
+          <div class="sync-progress-bar" id="syncProgressBar" style="width:10%"></div>
+        </div>
+        <div class="sync-log-list" id="syncModalLogs" aria-live="polite"></div>
+      </div>
+
+      <div id="syncModalError" class="sync-modal-error" style="display:none;" role="alert">
+        <span class="sync-modal-error-icon" aria-hidden="true">&#10005;</span>
+        <div>
+          <strong>Synchronisatie mislukt</strong>
+          <p id="syncModalErrorText"></p>
+        </div>
+      </div>
+
+      <div id="syncModalSuccess" class="sync-modal-success" style="display:none;" role="status">
+        <span aria-hidden="true">&#10003;</span>
+        <strong>Repository succesvol gesynchroniseerd</strong>
+      </div>
+
+      <div class="sync-modal-actions">
+        <button type="button" class="btn btn-secondary" id="syncModalCancel" onclick="closeSyncModal()">Annuleren</button>
+        <button type="button" class="btn btn-primary" id="syncModalStart">Synchroniseren</button>
+        <button type="button" class="btn btn-primary" id="syncModalClose" style="display:none;" onclick="closeSyncModal()">Sluiten</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  (function() {
+    var startButton = document.getElementById('syncModalStart');
+    var syncModal = document.getElementById('syncModal');
+    if (startButton) startButton.addEventListener('click', startSharedSync);
+    document.addEventListener('keydown', function(event) {
+      if (event.key === 'Escape' && syncModal && syncModal.style.display === 'flex') closeSyncModal();
+    });
+  })();
+  </script>
+
+  <div id="sharedModal" class="modal-overlay" style="display:none;" onclick="closeModal(event)">
+
   <div class="modal-content" id="modalContent" onclick="event.stopPropagation()">
     <div class="modal-header">
       <span id="modalTitle"></span>

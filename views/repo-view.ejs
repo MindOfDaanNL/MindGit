@@ -387,12 +387,20 @@ async function waitForSyncTask(taskId) {
 }
 
 async function syncThisRepo() {
+  openSyncModal({
+    repoId: repoId,
+    repoName: document.getElementById('repoName') ? document.getElementById('repoName').textContent : 'Repository',
+    onSync: syncThisRepoWithModal
+  });
+}
+
+async function syncThisRepoWithModal(syncOptions) {
   var el = document.getElementById('syncConsole');
   el.innerHTML = '';
   el.appendChild(document.createTextNode(I18N.syncStarting + '\n'));
 
   var btn = document.getElementById('btnSync');
-  var cmMsg = document.getElementById('commitMessage').value.trim();
+  var cmMsg = syncOptions.commitMessage || '';
   btn.disabled = true;
   btn.textContent = "<%= t('repoView.syncingRepo') %>";
   btn.className = 'btn btn-primary btn-loading';
@@ -407,16 +415,23 @@ async function syncThisRepo() {
 
     if (result.queued) {
       addConsoleLine(I18N.syncQueued, 'info');
+      setSyncProgress(50, 'Synchronisatietaak gepland');
+      addSyncModalLog(I18N.syncQueued, 'info');
       var task = await waitForSyncTask(result.taskId);
       if (!task) {
         addConsoleLine(I18N.syncTimeout, 'danger');
+        throw new Error(I18N.syncTimeout);
       } else {
         var taskResult = task.result || {};
         if (task.status === 'done' && taskResult.success !== false) {
           addConsoleLine(I18N.syncComplete, 'success');
+          setSyncProgress(100, 'Synchronisatie voltooid');
+          addSyncModalLog(I18N.syncComplete, 'success');
+          showSyncModalSuccess();
           document.getElementById('conflictPanel').style.display = 'none';
         } else {
           addConsoleLine(I18N.syncFailedRepo + (taskResult.error || taskResult.reason || I18N.unknownReason), 'danger');
+          throw new Error(taskResult.error || taskResult.reason || I18N.syncFailed);
           if (taskLooksLikeConflict(taskResult)) {
             document.getElementById('conflictPanel').style.display = 'block';
           }
@@ -424,12 +439,16 @@ async function syncThisRepo() {
       }
     } else if (result.ok) {
       addConsoleLine(I18N.syncComplete, 'success');
+      setSyncProgress(100, 'Synchronisatie voltooid');
+      addSyncModalLog(I18N.syncComplete, 'success');
+      showSyncModalSuccess();
       document.getElementById('conflictPanel').style.display = 'none';
     } else {
       addConsoleLine(I18N.syncFailedRepo + (result.error || result.reason || I18N.unknownReason), 'danger');
       if (result.reason === 'conflict') {
         document.getElementById('conflictPanel').style.display = 'block';
       }
+      throw new Error(result.error || result.reason || I18N.syncFailed);
     }
 
     var statusRes = await fetch('/repos/status/' + repoId);
@@ -447,6 +466,7 @@ async function syncThisRepo() {
 
   } catch (err) {
     addConsoleLine(I18N.errorPrefixRepo + err.message, 'danger');
+    showSyncModalError(err && err.message ? err.message : I18N.unknownError);
   } finally {
     btn.disabled = false;
     btn.textContent = "<%= t('repoView.syncRepo') %>";

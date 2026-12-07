@@ -610,28 +610,107 @@ function refreshStatuses() {
 }
 
 function syncRepo(id) {
+  var repo = repoDataMap[id] || { id: id, name: 'Repository' };
   var btn = document.getElementById('syncBtn-' + id);
-  var cmMsg = prompt("<%= t('repoView.commitMessageShort') %>");
-  if (cmMsg === null) return;
-  btn.disabled = true;
-  var orig = btn.textContent;
-  btn.textContent = '...';
-  btn.classList.add('btn-loading');
-  async function run() {
-    try {
-      var res = await fetch('/repos/sync/' + id, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: JSON.stringify({ commitMessage: cmMsg.trim() || undefined }) });
-      var data = await res.json();
-      if (data.ok) refreshStatuses();
-      else alert(I18N.syncFailed + (data.reason || I18N.unknownError));
-    } catch (err) {
-      alert(I18N.errorPrefix + err.message);
-    } finally {
-      btn.disabled = false;
-      btn.textContent = orig;
-      btn.classList.remove('btn-loading');
+
+  openSyncModal({
+    repoId: id,
+    repoName: repo.name,
+    onSync: async function(syncOptions) {
+      if (btn) {
+        btn.disabled = true;
+        btn.classList.add('btn-loading');
+      }
+
+      var socket = null;
+      var logHandler = null;
+      try {
+        socket = io();
+        socket.emit('join-repo', String(id));
+        logHandler = function(event) {
+          var message = event && event.msg ? event.msg : '';
+          var type = event && event.type ? event.type : 'info';
+          if (!message) return;
+          addSyncModalLog(message, type);
+
+          if (/COMMIT/.test(message)) setSyncProgress(35, 'Wijzigingen committen');
+          else if (/PULL|MERGED/.test(message)) setSyncProgress(55, 'Wijzigingen ophalen');
+          else if (/PUSH/.test(message)) setSyncProgress(80, 'Wijzigingen pushen');
+          else if (/UP-TO-DATE/.test(message)) setSyncProgress(95, 'Bijna gereed');
+        };
+        socket.on('sync-log', logHandler);
+
+        var res = await fetch('/repos/sync/' + id, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+          body: JSON.stringify({ commitMessage: syncOptions.commitMessage || undefined })
+        });
+        var data = await res.json().catch(function() { return {}; });
+
+        if (data.queued) {
+          setSyncProgress(50, 'Synchronisatietaak gepland');
+          addSyncModalLog('Sync-taak is gepland op de agent.', 'info');
+          var task = await waitForDashboardSyncTask(data.taskId);
+          if (!task || task.status !== 'done') {
+            throw new Error(task && task.result && (task.result.error || task.result.reason) ? (task.result.error || task.result.reason) : 'De agent heeft geen geldig resultaat teruggegeven.');
+          }
+          if (task.result && task.result.success === false) {
+            throw new Error(task.result.error || task.result.reason || I18N.syncFailed);
+          }
+          setSyncProgress(100, 'Synchronisatie voltooid');
+          showSyncModalSuccess();
+          refreshStatuses();
+          return;
+        }
+
+        if (!res.ok || !data.ok) {
+          var reasonMap = {
+            'no-git': 'Dit pad bevat geen Git repository.',
+            'no-remote': 'Er is geen Git remote ingesteld.',
+            'conflict': 'Er ontstond een merge-conflict. Los dit eerst op via de repositorypagina.',
+            'pull-failed': 'Wijzigingen van de remote konden niet worden opgehaald.',
+            'push-failed': 'Wijzigingen konden niet naar GitHub worden gepusht.',
+            'node-offline': 'Er is geen online agent gevonden voor deze repository.'
+          };
+          var reason = data.reason || data.error || 'unknown';
+          throw new Error(reasonMap[reason] || data.error || I18N.syncFailed + reason);
+        }
+
+        setSyncProgress(100, 'Synchronisatie voltooid');
+        showSyncModalSuccess();
+        refreshStatuses();
+      } catch (err) {
+        setSyncProgress(100, 'Synchronisatie gestopt');
+        showSyncModalError(err && err.message ? err.message : I18N.unknownError);
+      } finally {
+        if (socket) {
+          if (logHandler) socket.off('sync-log', logHandler);
+          socket.disconnect();
+        }
+        if (btn) {
+          btn.disabled = false;
+          btn.classList.remove('btn-loading');
+        }
+      }
     }
+  });
+}
+
+async function waitForDashboardSyncTask(taskId) {
+  if (!taskId) return null;
+  var deadline = Date.now() + 5 * 60 * 1000;
+  while (Date.now() < deadline) {
+    try {
+      var res = await fetch('/repos/sync-task/' + taskId);
+      var data = await res.json();
+      if (data.task && (data.task.status === 'done' || data.task.status === 'failed')) return data.task;
+      setSyncProgress(65, 'Agent voert synchronisatie uit');
+    } catch (err) {
+      setSyncProgress(65, 'Wachten op agent');
+    }
+    await new Promise(function(resolve) { setTimeout(resolve, 1500); });
   }
-  run();
+  return null;
 }
 
 (function() {

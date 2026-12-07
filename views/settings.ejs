@@ -41,11 +41,23 @@
         <label for="theme"><%= t('theme.label') %></label>
         <select id="theme" name="theme">
           <% (availableThemes || []).forEach(function(theme) { %>
-            <option value="<%= theme %>" <%= currentTheme === theme ? 'selected' : '' %>><%= theme.charAt(0).toUpperCase() + theme.slice(1) %></option>
+            <option value="<%= theme %>" <%= currentTheme === theme ? 'selected' : '' %>><%= theme === 'kerst' ? 'Kerst' : theme.charAt(0).toUpperCase() + theme.slice(1) %></option>
           <% }); %>
         </select>
+        <div class="theme-preview" id="themePreview">
+          <div class="theme-preview-copy">
+            <strong id="themePreviewTitle">Kerst</strong>
+            <span id="themePreviewText">Warme rode, groene en gouden accenten</span>
+          </div>
+          <div class="theme-preview-palette" aria-hidden="true">
+            <span class="theme-preview-dot"></span>
+            <span class="theme-preview-dot"></span>
+            <span class="theme-preview-dot"></span>
+            <span class="christmas-preview-spark">&#10022;</span>
+          </div>
+        </div>
         <% if (christmasEnabledGlobally) { %>
-          <div class="help-text" style="margin-top: 8px; padding: 8px; background: rgba(255, 153, 204, 0.1); border-radius: 4px; border-left: 3px solid #ff99cc;">
+          <div class="help-text christmas-notice" style="margin-top: 8px; padding: 10px 12px; border-radius: 6px;">
             Kerstthema is globaal ingeschakeld en zichtbaar tot 26 december.
           </div>
         <% } %>
@@ -161,6 +173,32 @@
 </div>
 
 <script>
+var themePreview = document.getElementById('themePreview');
+var themeSelect = document.getElementById('theme');
+var themePreviewTitle = document.getElementById('themePreviewTitle');
+var themePreviewText = document.getElementById('themePreviewText');
+
+function updateThemePreview() {
+  if (!themeSelect || !themePreview) return;
+  var selected = themeSelect.value;
+  themePreview.className = 'theme-preview theme-preview-' + selected;
+  if (selected === 'kerst') {
+    themePreviewTitle.textContent = 'Kerst';
+    themePreviewText.textContent = 'Warme rode, groene en gouden accenten';
+  } else if (selected === 'dark') {
+    themePreviewTitle.textContent = 'Dark';
+    themePreviewText.textContent = 'Donker en rustig, met paarse accenten';
+  } else {
+    themePreviewTitle.textContent = 'Glacier';
+    themePreviewText.textContent = 'Koele paarse en blauwe accenten';
+  }
+}
+
+if (themeSelect) {
+  themeSelect.addEventListener('change', updateThemePreview);
+  updateThemePreview();
+}
+
 function toggleEditForm(id) {
   var el = document.getElementById('edit-' + id);
   if (el) el.style.display = el.style.display === 'none' ? 'block' : 'none';
