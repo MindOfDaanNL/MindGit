@@ -1292,7 +1292,7 @@ select:disabled { opacity: 0.5; cursor: not-allowed; }
   font-size: 12px;
 }
 .sync-modal-error p { margin-top: 3px; color: var(--text-secondary); font-size: 12px; }
-.sync-modal-success { display: flex; align-items: center; background: var(--green-bg); border: 1px solid rgba(127, 214, 154, 0.28); color: var(--green); }
+ .sync-modal-success { display: flex; align-items: center; background: var(--green-bg); border: 1px solid rgba(127, 214, 154, 0.28); color: var(--green); padding: 9px 12px; font-size: 12px; }
 .sync-modal-success span { font-size: 18px; }
 .sync-modal-actions {
   display: flex;

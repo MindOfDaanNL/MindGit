@@ -598,7 +598,7 @@ function applyRefresh(repos) {
 }
 
 function refreshStatuses() {
-  fetch('/repos/refresh').then(function(r) {
+  fetch('/repos/refresh?force=1&ts=' + Date.now(), { cache: 'no-store' }).then(function(r) {
     if (!r.ok) {
       // Als 401, is de sessie verlopen - geen fout tonen
       return;

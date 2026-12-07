@@ -537,6 +537,7 @@ router.post('/sync/:id', syncLimiter, async (req, res) => {
 
     const { token } = await getRepoToken(pool, repo);
     const result = await syncRepo(repo, token, { io, log: logSync, commitMessage });
+    refreshCache.delete(`refresh_${req.session.user.id}`);
     if (io) {
       const st = await getRepoStatusAsync(repo.path, token);
       const rd = await getRepoDataAsync(repo.path);
@@ -604,9 +605,10 @@ router.get('/refresh', async (req, res) => {
     }
 
     const cacheKey = `refresh_${req.session.user.id}`;
+    const forceRefresh = req.query.force === '1';
     const cached = refreshCache.get(cacheKey);
     const now = Date.now();
-    if (cached && now - cached.time < GIT_FETCH_INTERVAL) {
+    if (!forceRefresh && cached && now - cached.time < GIT_FETCH_INTERVAL) {
       res.json({ repos: cached.data, fromCache: true });
       return;
     }
