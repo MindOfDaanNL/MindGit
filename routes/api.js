@@ -49,6 +49,8 @@ const {
 } = require('../lib/node');
 const { scheduleSyncForNodeRepo, scheduleCloneForNodeRepo, scheduleCreateForNodeRepo, scheduleSyncForAllNodes, dispatchQueryToNode } = require('../lib/sync-orchestrator');
 const { MessageType, createResolveConflictPayload } = require('../agent/lib/agent-protocol');
+const { roleOf, requireAdmin } = require('../lib/rbac');
+const { audit } = require('../lib/audit');
 
 const router = express.Router();
 
@@ -79,7 +81,7 @@ async function getTokenUser(req) {
   try {
     const now = Date.now();
     const rows = await pool.query(
-      'SELECT u.id, u.username FROM api_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? AND (t.expires_at IS NULL OR t.expires_at > ?)',
+      'SELECT u.id, u.username, u.role FROM api_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? AND (t.expires_at IS NULL OR t.expires_at > ?)',
       [hash, now]
     );
     return rows && rows.length ? rows[0] : null;
@@ -137,7 +139,7 @@ router.post('/auth/login', apiLimiter, async (req, res) => {
       return res.status(401).json(apiErr('Ongeldige inloggegevens.', 'INVALID_CREDENTIALS'));
     }
 
-    req.session.user = { id: user.id, username: user.username };
+    req.session.user = { id: user.id, username: user.username, role: roleOf(user) };
     req.sessionUser = req.session.user;
     const token = crypto.randomBytes(32).toString('hex');
     const tokenTtlMs = parseInt(process.env.API_TOKEN_TTL_MS || '604800000', 10); // default 7 dagen
@@ -167,7 +169,7 @@ router.post('/auth/logout', isApiAuth, async (req, res) => {
 });
 
 router.get('/auth/me', isApiAuth, (req, res) => {
-  res.json(apiOk({ id: req.sessionUser.id, username: req.sessionUser.username }));
+  res.json(apiOk({ id: req.sessionUser.id, username: req.sessionUser.username, role: roleOf(req.sessionUser) }));
 });
 
 // --- Repos --------------------------------------------------------------
@@ -606,7 +608,7 @@ router.get('/settings/token', isApiAuth, async (req, res) => {
   }
 });
 
-router.post('/settings', isApiAuth, async (req, res) => {
+router.post('/settings', isApiAuth, requireAdmin, async (req, res) => {
   const { token, githubUser } = req.body;
   try {
     await setUserGitHub(pool, req.sessionUser.id, token, githubUser);
@@ -639,7 +641,7 @@ router.get('/accounts', isApiAuth, async (req, res) => {
   }
 });
 
-router.post('/accounts', isApiAuth, async (req, res) => {
+router.post('/accounts', isApiAuth, requireAdmin, async (req, res) => {
   const { label, githubUser, token, isDefault } = req.body;
   if (!label || !githubUser || !token) {
     return res.status(400).json(apiErr('Label, githubUser en token zijn verplicht.', 'MISSING_FIELDS'));
@@ -652,7 +654,7 @@ router.post('/accounts', isApiAuth, async (req, res) => {
   }
 });
 
-router.put('/accounts/:id', isApiAuth, async (req, res) => {
+router.put('/accounts/:id', isApiAuth, requireAdmin, async (req, res) => {
   const { label, githubUser, token, isDefault } = req.body;
   try {
     const fields = {
@@ -669,7 +671,7 @@ router.put('/accounts/:id', isApiAuth, async (req, res) => {
   }
 });
 
-router.delete('/accounts/:id', isApiAuth, async (req, res) => {
+router.delete('/accounts/:id', isApiAuth, requireAdmin, async (req, res) => {
   try {
     const ok = await deleteAccount(pool, parseInt(req.params.id, 10), req.sessionUser.id);
     if (!ok) return res.status(404).json(apiErr('Account niet gevonden.', 'NOT_FOUND'));
@@ -679,7 +681,7 @@ router.delete('/accounts/:id', isApiAuth, async (req, res) => {
   }
 });
 
-router.post('/accounts/:id/default', isApiAuth, async (req, res) => {
+router.post('/accounts/:id/default', isApiAuth, requireAdmin, async (req, res) => {
   try {
     const ok = await setDefaultAccount(pool, parseInt(req.params.id, 10), req.sessionUser.id);
     if (!ok) return res.status(404).json(apiErr('Account niet gevonden.', 'NOT_FOUND'));
@@ -721,7 +723,7 @@ router.get('/nodes', isApiAuth, async (req, res) => {
   }
 });
 
-router.post('/nodes', isApiAuth, async (req, res) => {
+router.post('/nodes', isApiAuth, requireAdmin, async (req, res) => {
   const { name, platform } = req.body;
   if (!name) {
     return res.status(400).json(apiErr('Node naam is verplicht.', 'MISSING_FIELDS'));
@@ -745,7 +747,7 @@ router.get('/nodes/:id', isApiAuth, async (req, res) => {
   }
 });
 
-router.put('/nodes/:id', isApiAuth, async (req, res) => {
+router.put('/nodes/:id', isApiAuth, requireAdmin, async (req, res) => {
   const { name, platform, defaultPath } = req.body;
   try {
     const node = await updateNode(pool, req.params.id, req.sessionUser.id, {
@@ -760,7 +762,7 @@ router.put('/nodes/:id', isApiAuth, async (req, res) => {
   }
 });
 
-router.delete('/nodes/:id', isApiAuth, async (req, res) => {
+router.delete('/nodes/:id', isApiAuth, requireAdmin, async (req, res) => {
   try {
     const ok = await deleteNode(pool, req.params.id, req.sessionUser.id);
     if (!ok) return res.status(404).json(apiErr('Node niet gevonden.', 'NOT_FOUND'));

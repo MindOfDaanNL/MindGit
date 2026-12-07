@@ -18,6 +18,8 @@ CREATE TABLE IF NOT EXISTS users (
   github_user VARCHAR(100) DEFAULT '',
   github_token_encrypted TEXT,
   language VARCHAR(5) NOT NULL DEFAULT 'nl',
+  theme VARCHAR(20) NOT NULL DEFAULT 'glacier',
+  role ENUM('admin','user') NOT NULL DEFAULT 'admin',
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -118,6 +120,23 @@ CREATE TABLE IF NOT EXISTS api_tokens (
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Auditlog voor beveiligings- en administratieve acties
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NULL,
+  username VARCHAR(50) DEFAULT '',
+  action VARCHAR(100) NOT NULL,
+  target_type VARCHAR(50) DEFAULT '',
+  target_id VARCHAR(100) DEFAULT '',
+  details JSON NULL,
+  ip VARCHAR(45) DEFAULT '',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL,
+  KEY idx_audit_created (created_at DESC),
+  KEY idx_audit_action (action),
+  KEY idx_audit_user (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Nodes (agents) die repos lokaal beheren
 CREATE TABLE IF NOT EXISTS nodes (
   id INT AUTO_INCREMENT PRIMARY KEY,
@@ -164,6 +183,9 @@ CREATE TABLE IF NOT EXISTS node_sync_queue (
   priority INT NOT NULL DEFAULT 5,
   status ENUM('queued','running','done','failed') DEFAULT 'queued',
   result JSON,
+  attempts INT NOT NULL DEFAULT 0,
+  max_attempts INT NOT NULL DEFAULT 3,
+  next_attempt_at TIMESTAMP NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   started_at TIMESTAMP NULL,
   completed_at TIMESTAMP NULL,

@@ -1,0 +1,58 @@
+<% var page = 'audit'; %>
+<%- include('partials/header', { title: 'Auditlog', page: 'audit' }) %>
+
+<div class="page-header">
+  <div>
+    <h1>Auditlog</h1>
+    <p class="page-description">Beveiligings- en administratieve acties</p>
+  </div>
+</div>
+
+<div class="form-card" style="margin-bottom:20px">
+  <h2>Gebruikersrollen</h2>
+  <% const auditUsers = typeof users !== 'undefined' ? users : []; %>
+  <% if (auditUsers.length) { %>
+    <% auditUsers.forEach(function(item) { %>
+      <form method="POST" action="/repos/admin/users/<%= item.id %>/role" style="display:flex;gap:12px;align-items:center;margin:8px 0">
+        <input type="hidden" name="_csrf" value="<%= typeof csrfToken !== 'undefined' ? csrfToken : '' %>">
+        <strong style="width:160px"><%= item.username %></strong>
+        <select name="role">
+          <option value="admin" <%= item.role === 'admin' ? 'selected' : '' %>>admin</option>
+          <option value="user" <%= item.role !== 'admin' ? 'selected' : '' %>>user</option>
+        </select>
+        <button type="submit" class="btn btn-secondary btn-sm">Opslaan</button>
+      </form>
+    <% }); %>
+  <% } else { %>
+    <p>Geen gebruikers gevonden.</p>
+  <% } %>
+</div>
+
+<div class="form-card">
+  <div style="overflow-x:auto">
+    <table style="width:100%;border-collapse:collapse">
+      <thead>
+        <tr>
+          <th style="text-align:left;padding:10px">Datum</th>
+          <th style="text-align:left;padding:10px">Gebruiker</th>
+          <th style="text-align:left;padding:10px">Actie</th>
+          <th style="text-align:left;padding:10px">Doel</th>
+          <th style="text-align:left;padding:10px">IP</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% (auditLogs || []).forEach(function(log) { %>
+          <tr>
+            <td style="padding:10px"><%= log.created_at %></td>
+            <td style="padding:10px"><%= log.username || '-' %></td>
+            <td style="padding:10px"><code><%= log.action %></code></td>
+            <td style="padding:10px"><%= log.target_type %><%= log.target_id ? ' #' + log.target_id : '' %></td>
+            <td style="padding:10px"><%= log.ip || '-' %></td>
+          </tr>
+        <% }); %>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<%- include('partials/footer') %>

@@ -158,12 +158,14 @@ Open <http://localhost:3050> (or the `PORT` from your `.env`).
 ### Production with PM2
 
 ```bash
-pm2 start server.js --name MindGit --env production
+pm2 start ecosystem.config.js --env production
 pm2 save
 pm2 startup
 ```
 
-PM2 will auto-restart on crash and on server reboot.
+The PM2 entry runs one forked process, `NODE_ENV=production`, and graceful restart/shutdown settings. PM2 will auto-restart on crash and on server reboot.
+
+Run `npm run check` before deployment. In a running production deployment, `npm run smoke` checks `/health/live` and `/health/ready`.
 
 ### Production with systemd (alternative)
 

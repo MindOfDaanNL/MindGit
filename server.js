@@ -28,6 +28,10 @@ const { AUTO_SYNC_INTERVAL, NODE_STALE_AFTER_MS, NODE_SWEEP_INTERVAL_MS } = requ
 const { setSocketIO, setupAgentWebSocket, processQueue, triggerAutoSync } = require('./lib/sync-orchestrator');
 const { resetAllNodesOffline, sweepStaleNodes } = require('./lib/node');
 const { getUserTheme, setUserTheme, getThemeCss, THEMES, getGlobalChristmasStatus, setGlobalChristmasStatus } = require('./lib/theme');
+const { requireAdmin, loadSessionRole } = require('./lib/rbac');
+const { audit, listAudit } = require('./lib/audit');
+
+let agentWss = null;
 
 const corsMiddleware = require('cors')({
   origin: true,
@@ -130,7 +134,7 @@ io.use((socket, next) => {
 
 // Agent WebSocket endpoint (raw ws, geen Socket.IO) - auth via X-Node-Key header
 // Agents verbinden naar ws(s)://host/agent
-setupAgentWebSocket(server);
+agentWss = setupAgentWebSocket(server);
 
 setSocketIO(io);
 
@@ -186,6 +190,37 @@ app.use(corsMiddleware);
 app.use(flash());
 
 const crypto = require('crypto');
+
+app.get('/health/live', (_req, res) => {
+  res.status(200).json({
+    status: 'ok',
+    process: {
+      pid: process.pid,
+      uptimeSeconds: Math.floor(process.uptime()),
+      memoryRssBytes: process.memoryUsage().rss,
+    },
+  });
+});
+
+app.get('/health/ready', async (_req, res) => {
+  let database = 'unreachable';
+  try {
+    await pool.query('SELECT 1');
+    database = 'ok';
+  } catch (err) {
+    console.error('[HEALTH] Database readiness check failed:', err.message);
+  }
+  const ready = database === 'ok';
+  res.status(ready ? 200 : 503).json({
+    status: ready ? 'ready' : 'not_ready',
+    database,
+    process: {
+      pid: process.pid,
+      uptimeSeconds: Math.floor(process.uptime()),
+      memoryRssBytes: process.memoryUsage().rss,
+    },
+  });
+});
 
 // Verifieer de GitHub webhook-handtekening (X-Hub-Signature-256) tegen het
 // geconfigureerde secret. Voorkomt dat onbevoegden een push-event kunnen
@@ -334,10 +369,54 @@ const isAuth = (req, res, next) => {
     }
     return res.redirect('/login');
   }
-  next();
+  loadSessionRole(req).then(() => next()).catch((err) => {
+    console.error('[RBAC] Kon gebruikersrol niet laden:', err.message);
+    next();
+  });
 };
 
 app.use('/', authRoutes);
+
+app.get('/api/admin/audit', isAuth, requireAdmin, async (req, res) => {
+  try {
+    res.json({ success: true, data: await listAudit(req.query.limit) });
+  } catch (err) {
+    res.status(500).json({ success: false, error: 'Auditlog kon niet worden geladen.' });
+  }
+});
+
+app.get('/repos/settings/audit', isAuth, requireAdmin, async (req, res) => {
+  try {
+    const logs = await listAudit(req.query.limit);
+    const users = await pool.query('SELECT id, username, role FROM users ORDER BY username');
+    res.render('audit', { auditLogs: logs, users });
+  } catch (err) {
+    req.flash('error', 'Auditlog kon niet worden geladen.');
+    res.redirect('/repos/settings');
+  }
+});
+
+app.post('/repos/admin/users/:id/role', isAuth, requireAdmin, async (req, res) => {
+  const role = req.body.role === 'admin' ? 'admin' : 'user';
+  try {
+    if (Number(req.params.id) === req.session.user.id && role !== 'admin') {
+      req.flash('error', 'Je kunt je eigen adminrol niet verwijderen.');
+      return res.redirect('/repos/settings/audit');
+    }
+    const [user] = await pool.query('SELECT id, username FROM users WHERE id = ?', [req.params.id]);
+    if (!user) {
+      req.flash('error', 'Gebruiker niet gevonden.');
+      return res.redirect('/repos/settings/audit');
+    }
+    await pool.query('UPDATE users SET role = ? WHERE id = ?', [role, req.params.id]);
+    await audit(req, 'role.changed', { targetType: 'user', targetId: user.id, details: { username: user.username, role } });
+    req.flash('success', `Rol van ${user.username} gewijzigd naar ${role}.`);
+  } catch (err) {
+    req.flash('error', 'Rol wijzigen mislukt.');
+  }
+  res.redirect('/repos/settings/audit');
+});
+
 app.use('/repos', isAuth, repoRoutes);
 app.use('/repos', isAuth, repoToolsRoutes);
 app.use('/repos', isAuth, githubRoutes);
@@ -516,97 +595,137 @@ app.use(errorHandler);
 
 const PORT = parseInt(process.env.PORT || '3050', 10);
 const HOST = process.env.HOST || '0.0.0.0';
+const startupIntervals = new Set();
+let shuttingDown = false;
+
+function trackInterval(callback, delay) {
+  const interval = setInterval(callback, delay);
+  startupIntervals.add(interval);
+  return interval;
+}
+
+async function runStartupPreflight() {
+  let conn;
+  try {
+    conn = await pool.getConnection();
+    await conn.query('SELECT 1');
+  } catch (err) {
+    throw new Error(`MariaDB preflight mislukt: ${err.message}`);
+  } finally {
+    if (conn) conn.release();
+  }
+
+  if (isProduction) {
+    const { getKey } = require('./lib/crypto');
+    getKey();
+  }
+}
 
 (async () => {
   try {
+    await runStartupPreflight();
+
     await seedSettingsFromEnv(pool);
-  } catch (e) {
-    console.warn('Kon seed/migratie niet uitvoeren:', e.message);
-  }
 
-  try {
     await sessionStore._ensureTable();
-    setInterval(() => sessionStore.clearExpired(), 60 * 60 * 1000);
-  } catch (e) {
-    console.warn('Kon session store niet initialiseren:', e.message);
-  }
+    trackInterval(() => sessionStore.clearExpired().catch(() => {}), 60 * 60 * 1000);
 
-  try {
     await ensureApiTokenTable();
-  } catch (e) {
-    console.warn('Kon api_tokens tabel niet initialiseren:', e.message);
-  }
-
-  try {
     await cleanupApiTokens();
-    setInterval(() => cleanupApiTokens(), 6 * 60 * 60 * 1000); // elke 6u
-  } catch (e) {
-    console.warn('Kon vervallen API tokens niet opruimen:', e.message);
-  }
+    trackInterval(() => cleanupApiTokens().catch((e) => console.error('[CLEANUP] API-tokens:', e.message)), 6 * 60 * 60 * 1000);
 
-  try {
     await cleanupOldSyncLogs();
-    setInterval(() => cleanupOldSyncLogs(), 24 * 60 * 60 * 1000); // dagelijks
-  } catch (e) {
-    console.warn('Kon oude sync_logs niet opruimen:', e.message);
-  }
+    trackInterval(() => cleanupOldSyncLogs().catch((e) => console.error('[CLEANUP] sync_logs:', e.message)), 24 * 60 * 60 * 1000);
 
-  // Back-ups: dagelijkse retentie-cleanup + optionele automatische back-up.
-  try {
-    await cleanupOldBackups();
-    setInterval(() => cleanupOldBackups().catch(() => {}), 24 * 60 * 60 * 1000);
-    const backupIntervalHours = parseInt(process.env.BACKUP_INTERVAL_HOURS || '0', 10);
-    if (backupIntervalHours > 0) {
-      setInterval(() => {
-        createBackup(pool)
-          .then((m) => console.log(`[BACKUP] Automatische back-up gemaakt: ${m.name}`))
-          .catch((e) => console.error('[BACKUP] Automatische back-up mislukt:', e.message));
-      }, backupIntervalHours * 60 * 60 * 1000);
+    // Back-ups: dagelijkse retentie-cleanup + optionele automatische back-up.
+    try {
+      await cleanupOldBackups();
+      trackInterval(() => cleanupOldBackups().catch(() => {}), 24 * 60 * 60 * 1000);
+      const backupIntervalHours = parseInt(process.env.BACKUP_INTERVAL_HOURS || '0', 10);
+      if (backupIntervalHours > 0) {
+        trackInterval(() => {
+          createBackup(pool)
+            .then((m) => console.log(`[BACKUP] Automatische back-up gemaakt: ${m.name}`))
+            .catch((e) => console.error('[BACKUP] Automatische back-up mislukt:', e.message));
+        }, backupIntervalHours * 60 * 60 * 1000);
+      }
+    } catch (e) {
+      console.warn('Kon back-up schema niet initialiseren:', e.message);
     }
-  } catch (e) {
-    console.warn('Kon back-up schema niet initialiseren:', e.message);
-  }
 
-  // Sync queue processor voor nodes
-  setInterval(() => {
-    processQueue().catch(e => console.error('[SYNC QUEUE] Error:', e));
-  }, 5000);
+    trackInterval(() => {
+      processQueue().catch(e => console.error('[SYNC QUEUE] Error:', e));
+    }, 5000);
 
-  // Node-status: na een herstart zijn alle WebSocket-verbindingen weg, dus de
-  // in de DB achtergebleven 'online'-status is ongeldig.
-  try {
-    const resetCount = await resetAllNodesOffline(pool);
-    if (resetCount > 0) {
-      console.log(`[NODES] ${resetCount} node(s) op offline gezet bij startup`);
+    try {
+      const resetCount = await resetAllNodesOffline(pool);
+      if (resetCount > 0) {
+        console.log(`[NODES] ${resetCount} node(s) op offline gezet bij startup`);
+      }
+    } catch (e) {
+      console.warn('Kon node-statussen niet resetten:', e.message);
     }
+
+    trackInterval(() => {
+      sweepStaleNodes(pool, Math.ceil(NODE_STALE_AFTER_MS / 1000))
+        .then((n) => {
+          if (n > 0) console.log(`[NODES] ${n} node(s) offline gezet wegens verouderde heartbeat`);
+        })
+        .catch((e) => console.error('[NODES] Sweep mislukt:', e.message));
+    }, NODE_SWEEP_INTERVAL_MS);
+
+    trackInterval(() => {
+      triggerAutoSync().catch(e => console.error('[AUTO SYNC NODES] Error:', e));
+    }, AUTO_SYNC_INTERVAL);
+
+    server.listen(PORT, HOST, () => {
+      console.log(`GitHub Manager draait op http://${HOST}:${PORT}`);
+    });
   } catch (e) {
-    console.warn('Kon node-statussen niet resetten:', e.message);
+    console.error('[STARTUP] Fatal:', e.stack || e.message);
+    try { await pool.end(); } catch {}
+    process.exit(1);
   }
-
-  // Vangnet voor half-open verbindingen die geen nette close afvuren.
-  setInterval(() => {
-    sweepStaleNodes(pool, Math.ceil(NODE_STALE_AFTER_MS / 1000))
-      .then((n) => {
-        if (n > 0) console.log(`[NODES] ${n} node(s) offline gezet wegens verouderde heartbeat`);
-      })
-      .catch((e) => console.error('[NODES] Sweep mislukt:', e.message));
-  }, NODE_SWEEP_INTERVAL_MS);
-
-  // Auto-sync trigger voor nodes (elke 15 seconden)
-  setInterval(() => {
-    triggerAutoSync().catch(e => console.error('[AUTO SYNC NODES] Error:', e));
-  }, AUTO_SYNC_INTERVAL);
-
-  server.listen(PORT, HOST, () => {
-    console.log(`GitHub Manager draait op http://${HOST}:${PORT}`);
-  });
 })();
 
-process.on('SIGINT', () => {
-  for (const [, interval] of autoSyncTimers.entries()) {
-    clearInterval(interval);
-  }
+async function gracefulShutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`[SHUTDOWN] Ontvang ${signal}; graceful shutdown gestart.`);
+
+  for (const interval of startupIntervals) clearInterval(interval);
+  startupIntervals.clear();
+  for (const [, interval] of autoSyncTimers.entries()) clearInterval(interval);
   autoSyncTimers.clear();
-  if (globalWatchInterval) clearInterval(globalWatchInterval);
+  if (globalWatchInterval) {
+    clearInterval(globalWatchInterval);
+    globalWatchInterval = null;
+  }
+
+  if (agentWss) {
+    for (const client of agentWss.clients) {
+      try { client.close(1001, 'Server shutting down'); } catch {}
+    }
+  }
+
+  try {
+    await new Promise((resolve) => io.close(() => resolve()));
+  } catch {}
+
+  await new Promise((resolve) => {
+    if (!server.listening) return resolve();
+    server.close(() => resolve());
+  });
+
+  if (agentWss) {
+    try { await new Promise((resolve) => agentWss.close(() => resolve())); } catch {}
+  }
+
+  try { await pool.end(); } catch (e) {
+    console.error('[SHUTDOWN] Pool sluiten mislukt:', e.message);
+  }
   process.exit(0);
-});
+}
+
+process.on('SIGTERM', () => { gracefulShutdown('SIGTERM').catch(() => process.exit(1)); });
+process.on('SIGINT', () => { gracefulShutdown('SIGINT').catch(() => process.exit(1)); });

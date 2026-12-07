@@ -57,6 +57,8 @@ const {
 } = require('../lib/node');
 const { setUserTheme, THEMES } = require('../lib/theme');
 const { scheduleSyncForNodeRepo, scheduleCloneForNodeRepo, scheduleCreateForNodeRepo, scheduleSyncForAllNodes, dispatchQueryToNode, isConflictResult } = require('../lib/sync-orchestrator');
+const { requireAdmin } = require('../lib/rbac');
+const { audit } = require('../lib/audit');
 
 const router = express.Router();
 
@@ -795,7 +797,7 @@ router.get('/settings/notifications', async (req, res) => {
   });
 });
 
-router.post('/settings/notifications', async (req, res) => {
+router.post('/settings/notifications', requireAdmin, async (req, res) => {
   const { discordUrl } = req.body;
   const { setGlobalSetting } = require('../lib/settings');
   try {
@@ -849,7 +851,7 @@ router.get('/settings', async (req, res) => {
   });
 });
 
-router.post('/accounts/add', async (req, res) => {
+router.post('/accounts/add', requireAdmin, async (req, res) => {
   const { label, githubUser, token, isDefault } = req.body;
   if (!label || !githubUser || !token) {
     req.flash('error', 'Label, GitHub gebruikersnaam en token zijn verplicht.');
@@ -864,7 +866,7 @@ router.post('/accounts/add', async (req, res) => {
   res.redirect('/repos/settings');
 });
 
-router.post('/accounts/:id/edit', async (req, res) => {
+router.post('/accounts/:id/edit', requireAdmin, async (req, res) => {
   const { label, githubUser, token, isDefault } = req.body;
   try {
     const fields = {
@@ -881,7 +883,7 @@ router.post('/accounts/:id/edit', async (req, res) => {
   res.redirect('/repos/settings');
 });
 
-router.post('/accounts/:id/delete', async (req, res) => {
+router.post('/accounts/:id/delete', requireAdmin, async (req, res) => {
   try {
     const ok = await deleteAccount(pool, parseInt(req.params.id, 10), req.session.user.id);
     req.flash(ok ? 'success' : 'error', ok ? 'Account verwijderd.' : 'Account niet gevonden.');
@@ -891,7 +893,7 @@ router.post('/accounts/:id/delete', async (req, res) => {
   res.redirect('/repos/settings');
 });
 
-router.post('/accounts/:id/default', async (req, res) => {
+router.post('/accounts/:id/default', requireAdmin, async (req, res) => {
   try {
     await setDefaultAccount(pool, parseInt(req.params.id, 10), req.session.user.id);
     req.flash('success', 'Default account gewijzigd.');
@@ -929,7 +931,7 @@ router.post('/settings/theme', async (req, res) => {
 });
 
 // Legacy single-token endpoint (backwards compatible, schrijft naar users tabel)
-router.post('/settings', async (req, res) => {
+router.post('/settings', requireAdmin, async (req, res) => {
   const { token, githubUser } = req.body;
   try {
     await setUserGitHub(pool, req.session.user.id, token, githubUser);
@@ -1352,7 +1354,7 @@ router.get('/nodes', async (req, res) => {
   }
 });
 
-router.post('/nodes/add', async (req, res) => {
+router.post('/nodes/add', requireAdmin, async (req, res) => {
   const { name, platform } = req.body;
   if (!name) {
     req.flash('error', 'Node naam is verplicht.');
@@ -1369,7 +1371,7 @@ router.post('/nodes/add', async (req, res) => {
   }
 });
 
-router.post('/nodes/:id/edit', async (req, res) => {
+router.post('/nodes/:id/edit', requireAdmin, async (req, res) => {
   const { name, platform, defaultPath } = req.body;
   try {
     await updateNode(pool, req.params.id, req.session.user.id, {
@@ -1384,7 +1386,7 @@ router.post('/nodes/:id/edit', async (req, res) => {
   res.redirect('/repos/nodes');
 });
 
-router.post('/nodes/:id/delete', async (req, res) => {
+router.post('/nodes/:id/delete', requireAdmin, async (req, res) => {
   try {
     await deleteNode(pool, req.params.id, req.session.user.id);
     req.flash('success', 'Node verwijderd.');
@@ -1394,7 +1396,7 @@ router.post('/nodes/:id/delete', async (req, res) => {
   res.redirect('/repos/nodes');
 });
 
-router.post('/nodes/:id/assign-repo', async (req, res) => {
+router.post('/nodes/:id/assign-repo', requireAdmin, async (req, res) => {
   const { repoId, syncDirection, autoSync, nodePath } = req.body;
   if (!repoId) {
     req.flash('error', 'Repository is verplicht.');
@@ -1503,7 +1505,7 @@ router.post('/nodes/:id/create-repo', async (req, res) => {
   res.redirect('/repos/nodes');
 });
 
-router.post('/nodes/:id/unassign-repo/:repoId', async (req, res) => {
+router.post('/nodes/:id/unassign-repo/:repoId', requireAdmin, async (req, res) => {
   try {
     const [repo] = await pool.query('SELECT * FROM repos WHERE id = ? AND user_id = ?', [req.params.repoId, req.session.user.id]);
     if (!repo) {

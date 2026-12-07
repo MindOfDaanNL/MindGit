@@ -242,9 +242,11 @@ Open <http://localhost:3050> (or the `PORT` from your `.env`), log in with `admi
    npm start
 
    # Production with PM2
-   pm2 start server.js --name MindGit
+   npm run check
+   pm2 start ecosystem.config.js --env production
    pm2 save
    pm2 startup
+   npm run smoke
    ```
 
 7. **Link your GitHub accounts** — log in, open **Instellingen**, add one or more accounts (label + username + token). See [Multi-Account](#-multi-account).

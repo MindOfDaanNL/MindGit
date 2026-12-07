@@ -20,6 +20,8 @@ const {
   sendPushToUser,
 } = require('../lib/push');
 const { getTagsForRepos } = require('../lib/repo-meta');
+const { requireAdmin } = require('../lib/rbac');
+const { audit } = require('../lib/audit');
 
 const router = express.Router();
 
@@ -42,9 +44,10 @@ router.get('/settings/backup', async (req, res) => {
   });
 });
 
-router.post('/settings/backup/create', async (req, res) => {
+router.post('/settings/backup/create', requireAdmin, async (req, res) => {
   try {
     const manifest = await createBackup(pool);
+    await audit(req, 'backup.created', { targetType: 'backup', targetId: manifest.name, details: { size: manifest.size } });
     req.flash('success', `Back-up gemaakt: ${manifest.name} (${Math.round(manifest.size / 1024)} KB).`);
   } catch (err) {
     req.flash('error', 'Back-up maken mislukt: ' + err.message);
@@ -52,7 +55,7 @@ router.post('/settings/backup/create', async (req, res) => {
   res.redirect('/repos/settings/backup');
 });
 
-router.post('/settings/backup/:name/validate', async (req, res) => {
+router.post('/settings/backup/:name/validate', requireAdmin, async (req, res) => {
   try {
     if (!isSafeBackupName(req.params.name)) {
       return res.status(400).json({ ok: false, error: 'Ongeldige bestandsnaam.' });
@@ -64,10 +67,11 @@ router.post('/settings/backup/:name/validate', async (req, res) => {
   }
 });
 
-router.post('/settings/backup/:name/delete', async (req, res) => {
+router.post('/settings/backup/:name/delete', requireAdmin, async (req, res) => {
   try {
     if (!isSafeBackupName(req.params.name)) throw new Error('Ongeldige bestandsnaam.');
     await deleteBackup(req.params.name);
+    await audit(req, 'backup.deleted', { targetType: 'backup', targetId: req.params.name });
     req.flash('success', 'Back-up verwijderd.');
   } catch (err) {
     req.flash('error', 'Verwijderen mislukt: ' + err.message);
@@ -75,7 +79,7 @@ router.post('/settings/backup/:name/delete', async (req, res) => {
   res.redirect('/repos/settings/backup');
 });
 
-router.get('/settings/backup/download/:name', (req, res) => {
+router.get('/settings/backup/download/:name', requireAdmin, (req, res) => {
   if (!isSafeBackupName(req.params.name)) return res.status(400).send('Ongeldige bestandsnaam.');
   const file = path.join(BACKUP_DIR, req.params.name);
   if (!fs.existsSync(file)) return res.status(404).send('Back-up niet gevonden.');
@@ -124,7 +128,7 @@ router.get('/export/sync-logs.csv', async (req, res) => {
   }
 });
 
-router.get('/export/settings.json', async (req, res) => {
+router.get('/export/settings.json', requireAdmin, async (req, res) => {
   try {
     const rows = await pool.query('SELECT skey, svalue FROM settings ORDER BY skey');
     const secretKey = /(token|secret|key|password|vapid)/i;

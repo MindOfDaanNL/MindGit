@@ -4,6 +4,7 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const pool = require('../db');
 const { DEFAULT_LANG, isSupportedLang } = require('../lib/i18n');
+const { audit } = require('../lib/audit');
 
 const router = express.Router();
 
@@ -29,6 +30,7 @@ router.post('/login', async (req, res) => {
     const valid = user ? await bcrypt.compare(password, user.password) : await bcrypt.compare(password, dummyHash);
 
     if (!user || !valid) {
+      await audit(req, 'auth.login_failed', { username, details: { username } });
       req.flash('error', 'Ongeldige inloggegevens.');
       return res.redirect('/login');
     }
@@ -37,7 +39,9 @@ router.post('/login', async (req, res) => {
       id: user.id,
       username: user.username,
       language: isSupportedLang(user.language) ? user.language : DEFAULT_LANG,
+      role: user.role === 'admin' ? 'admin' : 'user',
     };
+    await audit(req, 'auth.login_success', { details: { role: req.session.user.role } });
     req.flash('success', 'Welkom terug, ' + user.username + '!');
     res.redirect('/dashboard');
   } catch (err) {
@@ -48,7 +52,8 @@ router.post('/login', async (req, res) => {
   }
 });
 
-router.get('/logout', (req, res) => {
+router.get('/logout', async (req, res) => {
+  await audit(req, 'auth.logout', { details: {} });
   req.session.destroy(() => {
     res.clearCookie('connect.sid');
     res.redirect('/login');

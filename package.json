@@ -5,12 +5,20 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test",
+    "start:production": "NODE_ENV=production node server.js",
+    "test": "node --test test/unit.test.js",
+    "test:integration": "node --test --test-force-exit test/integration.test.js",
+    "lint": "npx --no-install eslint ecosystem.config.js scripts/smoke.js test/integration.test.js test/unit.test.js",
+    "check": "npm run lint && npm test && npm run test:integration && npm run smoke",
+    "smoke": "node scripts/smoke.js",
     "sync:shared": "node scripts/sync-shared.js",
     "migrate:accounts": "node scripts/migrate-accounts.js",
     "migrate:nodes": "node scripts/migrate-nodes.js",
     "agent:install": "cd agent && npm ci --production",
-    "agent:package": "cd agent && npm pack"
+    "agent:package": "cd agent && npm pack",
+    "backup:verify": "node scripts/backup-cli.js verify",
+    "backup:restore": "node scripts/backup-cli.js restore",
+    "backup:rotate": "node scripts/backup-cli.js rotate"
   },
   "keywords": [],
   "author": "MindDevelopment",
@@ -32,6 +40,7 @@
     "ws": "^8.21.3"
   },
   "devDependencies": {
-    "electron": "^45.3.4"
+    "electron": "^45.3.4",
+    "eslint": "^9.39.5"
   }
 }

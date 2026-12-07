@@ -103,6 +103,11 @@
         <a href="/repos/settings" class="<%= p === 'settings' ? 'active' : '' %>">
           <span class="nav-icon">SE</span> <%= t('nav.settings') %>
         </a>
+        <% if (typeof user !== 'undefined' && user && user.role === 'admin') { %>
+          <a href="/repos/settings/audit" class="<%= p === 'audit' ? 'active' : '' %>">
+            <span class="nav-icon">AU</span> Audit
+          </a>
+        <% } %>
       </nav>
 
       <div class="sidebar-footer">

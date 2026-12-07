@@ -181,6 +181,28 @@ The file is created on first run if it doesn't exist. Edits are atomic — `save
 
 The CLI and the dashboard **do not share state**. They can manage the same local repos, but their config systems are totally separate. Adding a repo in the CLI doesn't add it to the dashboard and vice versa.
 
+## Back-up beheer, restore en sleutelrotatie
+
+De database-back-up CLI gebruikt veilige bestandenamen, een SHA-256 manifest en expliciete bevestiging:
+
+```bash
+node scripts/backup-cli.js verify <mindgit-YYYYMMDD-HHMMSS.sql.gz>
+node scripts/backup-cli.js restore <mindgit-YYYYMMDD-HHMMSS.sql.gz>
+node scripts/backup-cli.js rotate
+```
+
+`verify` controleert gzip-integriteit, de dump-header en -voet, kern-tabellen en het manifest. `restore` vereist eerst een extra verificatie van de geselecteerde backup, maakt automatisch een geverifieerde veiligheidsbackup van de huidige database, en vraagt daarna exact om bevestiging. Restore overschrijft de huidige productie-database; stop MindGit voor herstel en gebruik alleen een geverifieerde backup.
+
+Voor sleutelrotatie:
+
+1. Maak een veilige backup van de database én een offline backup van de oude `.env` key.
+2. Laat `node scripts/generate-key.js` een nieuwe 32-byte key genereren.
+3. Zet tijdelijk `TOKEN_ENCRYPTION_KEY_NEW=<nieuwe-key>` in `.env`, laat `TOKEN_ENCRYPTION_KEY` op de oude key staan.
+4. Draai `node scripts/backup-cli.js rotate`.
+5. Na een succesvolle transactie: stop MindGit, zet `TOKEN_ENCRYPTION_KEY` op de nieuwe key, verwijder `TOKEN_ENCRYPTION_KEY_NEW`, en herstart MindGit.
+
+Rotatie verandert alle bekende versleutelde databasewaarden atomair. De CLI maakt en verifieert eerst een pre-rotatie backup. Deel of commit nooit `.env`, oude keys of nieuwe keys.
+
 ## Headless usage
 
 Run a one-shot sync from cron:
