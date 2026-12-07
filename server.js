@@ -373,6 +373,7 @@ async function emitAllRepoStatusForUser(socket, userId) {
 
 let globalWatchInterval = null;
 let globalWatchCount = 0;
+let globalWatchRunning = false;
 
 io.on('connection', (socket) => {
   const user = getSessionUser(socket);
@@ -448,6 +449,8 @@ io.on('connection', (socket) => {
     globalWatchCount++;
     if (!globalWatchInterval) {
       globalWatchInterval = setInterval(async () => {
+        if (globalWatchRunning) return;
+        globalWatchRunning = true;
         try {
           const users = await pool.query('SELECT DISTINCT user_id FROM repos WHERE user_id IS NOT NULL');
           for (const { user_id: uid } of users) {
@@ -471,6 +474,8 @@ io.on('connection', (socket) => {
           }
         } catch (e) {
           // interval laat-draaiende; niet laten crashen
+        } finally {
+          globalWatchRunning = false;
         }
       }, AUTO_SYNC_INTERVAL);
       io.to('watch-all').emit('sync-log', { msg: 'Global Auto-Sync actief. Scan elke 15 seconden.', type: 'info' });
