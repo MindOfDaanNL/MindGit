@@ -5,6 +5,7 @@ const bcrypt = require('bcryptjs');
 const pool = require('../db');
 const { DEFAULT_LANG, isSupportedLang } = require('../lib/i18n');
 const { audit } = require('../lib/audit');
+const { regenerateSession } = require('../lib/session');
 
 const router = express.Router();
 
@@ -35,6 +36,7 @@ router.post('/login', async (req, res) => {
       return res.redirect('/login');
     }
 
+    await regenerateSession(req);
     req.session.user = {
       id: user.id,
       username: user.username,

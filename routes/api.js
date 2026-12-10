@@ -51,6 +51,7 @@ const { scheduleSyncForNodeRepo, scheduleCloneForNodeRepo, scheduleCreateForNode
 const { MessageType, createResolveConflictPayload } = require('../agent/lib/agent-protocol');
 const { roleOf, requireAdmin } = require('../lib/rbac');
 const { audit } = require('../lib/audit');
+const { regenerateSession } = require('../lib/session');
 
 const router = express.Router();
 
@@ -139,8 +140,6 @@ router.post('/auth/login', apiLimiter, async (req, res) => {
       return res.status(401).json(apiErr('Ongeldige inloggegevens.', 'INVALID_CREDENTIALS'));
     }
 
-    req.session.user = { id: user.id, username: user.username, role: roleOf(user) };
-    req.sessionUser = req.session.user;
     const token = crypto.randomBytes(32).toString('hex');
     const tokenTtlMs = parseInt(process.env.API_TOKEN_TTL_MS || '604800000', 10); // default 7 dagen
     const expiresAt = tokenTtlMs > 0 ? Date.now() + tokenTtlMs : null;
@@ -148,6 +147,9 @@ router.post('/auth/login', apiLimiter, async (req, res) => {
       'INSERT INTO api_tokens (token_hash, user_id, expires_at) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE user_id = VALUES(user_id), expires_at = VALUES(expires_at)',
       [hashToken(token), user.id, expiresAt]
     );
+    await regenerateSession(req);
+    req.session.user = { id: user.id, username: user.username, role: roleOf(user) };
+    req.sessionUser = req.session.user;
     return res.json(apiOk({ id: user.id, username: user.username, token, expires_at: expiresAt }));
   } catch (err) {
     console.error('API login error:', err);
@@ -159,7 +161,12 @@ router.post('/auth/logout', isApiAuth, async (req, res) => {
   const auth = req.headers.authorization || '';
   const match = auth.match(/^Bearer\s+(.+)$/i);
   if (match) {
-    try { await pool.query('DELETE FROM api_tokens WHERE token_hash = ?', [hashToken(match[1])]); } catch {}
+    try {
+      await pool.query('DELETE FROM api_tokens WHERE token_hash = ?', [hashToken(match[1])]);
+    } catch (err) {
+      console.error('API token logout failed:', err.message);
+      return res.status(503).json(apiErr('Token kon niet veilig worden ingetrokken.', 'REVOKE_FAILED'));
+    }
   }
 
   req.session.destroy(() => {

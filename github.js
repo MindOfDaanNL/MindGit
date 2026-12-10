@@ -544,6 +544,7 @@ async function mainMenu() {
       case '0':
         console.log(`\n${C.cyan}Tot ziens!${C.reset}\n`);
         process.exit(0);
+        break;
       default:
         console.log(`\n${C.red}Ongeldige keuze.${C.reset}`);
         await new Promise((r) => setTimeout(r, 1000));

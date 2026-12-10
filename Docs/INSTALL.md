@@ -129,7 +129,7 @@ Update `.env` to use `mindgit` as `DB_USER`.
 ## Step 7 — Create an admin user
 
 ```bash
-node -e "const bcrypt=require('bcryptjs'),pool=require('./db'); bcrypt.hash('your-password',10).then(h=>pool.query('INSERT INTO users (username,password) VALUES (?,?)',['admin',h]).then(()=>{console.log('User created');process.exit(0)}).catch(e=>{console.error(e);process.exit(1)}));"
+node -e "const bcrypt=require('bcryptjs'),pool=require('./db'); bcrypt.hash('your-password',10).then(h=>pool.query('INSERT INTO users (username,password,role) VALUES (?,?,?)',['admin',h,'admin']).then(()=>{console.log('User created');process.exit(0)}).catch(e=>{console.error(e);process.exit(1)}));"
 ```
 
 You can create more users by repeating the command with different usernames.

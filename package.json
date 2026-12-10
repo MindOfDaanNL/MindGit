@@ -8,7 +8,7 @@
     "start:production": "NODE_ENV=production node server.js",
     "test": "node --test test/unit.test.js",
     "test:integration": "node --test --test-force-exit test/integration.test.js",
-    "lint": "npx --no-install eslint ecosystem.config.js scripts/smoke.js test/integration.test.js test/unit.test.js",
+    "lint": "npx --no-install eslint .",
     "check": "npm run lint && npm test && npm run test:integration && npm run smoke",
     "smoke": "node scripts/smoke.js",
     "sync:shared": "node scripts/sync-shared.js",

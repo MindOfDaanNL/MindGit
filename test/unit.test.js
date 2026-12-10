@@ -61,6 +61,91 @@ test('paths: isWithinRoots weigert buiten de root', () => {
   assert.strictEqual(isWithinRoots('/data/reposx', ['/data/repos']), false);
 });
 
+test('paths: root is alleen toegestaan als root zelf op de whitelist staat', () => {
+  assert.strictEqual(isWithinRoots('/', ['/data/repos']), false);
+  assert.strictEqual(isWithinRoots('/', ['/']), true);
+});
+
+test('paths: symlinked parent van een nog niet bestaand doel blijft buiten de whitelist', () => {
+  const os = require('os');
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'mindgit-path-test-'));
+  const allowed = path.join(temp, 'allowed');
+  const outside = path.join(temp, 'outside');
+  fs.mkdirSync(allowed);
+  fs.mkdirSync(outside);
+  try {
+    fs.symlinkSync(outside, path.join(allowed, 'linked'), 'dir');
+    assert.strictEqual(isWithinRoots(path.join(allowed, 'linked', 'new', 'repo'), [allowed]), false);
+    fs.symlinkSync(path.join(outside, 'not-created-yet'), path.join(allowed, 'dangling'), 'dir');
+    assert.strictEqual(isWithinRoots(path.join(allowed, 'dangling', 'repo'), [allowed]), false);
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+test('repository access: repo lookup is scoped to the logged-in user', async () => {
+  const { repoWithToken } = require('../lib/repo-access');
+  const calls = [];
+  const repo = { id: 8, user_id: 3 };
+  const pool = { query: async (sql, params) => { calls.push({ sql, params }); return [repo]; } };
+  const result = await repoWithToken(
+    pool,
+    { params: { repoId: '8' }, session: { user: { id: 3 } } },
+    async () => ({ token: 'test-token' })
+  );
+  assert.deepStrictEqual(result, { repo, token: 'test-token' });
+  assert.deepStrictEqual(calls[0].params, [8, 3]);
+
+  let tokenLookupCalled = false;
+  const notFound = await repoWithToken(
+    { query: async (_sql, params) => { assert.deepStrictEqual(params, [8, 4]); return []; } },
+    { params: { repoId: '8' }, session: { user: { id: 4 } } },
+    async () => { tokenLookupCalled = true; return { token: 'should-not-run' }; }
+  );
+  assert.deepStrictEqual(notFound, { repo: null, token: null });
+  assert.strictEqual(tokenLookupCalled, false);
+});
+
+test('session: successful regeneration resolves and errors reject', async () => {
+  const { regenerateSession } = require('../lib/session');
+  await assert.doesNotReject(() => regenerateSession({ session: { regenerate: (cb) => cb(null) } }));
+  await assert.rejects(() => regenerateSession({ session: { regenerate: (cb) => cb(new Error('failed')) } }), /failed/);
+});
+
+test('roles migration changes the default without demoting existing admins', async () => {
+  const { migrateRoleAndAudit } = require('../lib/seed');
+  const statements = [];
+  const pool = {
+    query: async (sql) => {
+      statements.push(sql);
+      if (sql.includes('COLUMN_DEFAULT')) return [{ COLUMN_DEFAULT: "'admin'" }];
+      if (sql.includes("WHERE role = 'admin'")) return [{ id: 12 }];
+      return [];
+    },
+  };
+
+  await migrateRoleAndAudit(pool, async () => true);
+  assert.ok(statements.some((sql) => sql.includes("DEFAULT 'user'")));
+  assert.ok(!statements.some((sql) => sql.includes("SET role = 'user' WHERE role = 'admin'")));
+});
+
+test('roles migration promotes one existing user if none is admin', async () => {
+  const { migrateRoleAndAudit } = require('../lib/seed');
+  const statements = [];
+  const pool = {
+    query: async (sql) => {
+      statements.push(sql);
+      if (sql.includes("WHERE role = 'admin'")) return [];
+      if (sql.includes('SELECT id FROM users ORDER BY id ASC LIMIT 1')) return [{ id: 4 }];
+      return [];
+    },
+  };
+
+  await migrateRoleAndAudit(pool, async () => false);
+  assert.ok(statements.some((sql) => sql.includes("DEFAULT 'user'")));
+  assert.ok(statements.some((sql) => sql.includes("UPDATE users SET role = 'admin' WHERE id = ?")));
+});
+
 // --- git tokenizer ----------------------------------------------------
 const { tokenize } = require('../lib/git');
 const {

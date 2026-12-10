@@ -1,9 +1,47 @@
 # Codebase Analyse Rapport - MindGit
 
+> **Statusupdate 2026-12-11:** dit document begon als analyse van 2026-11-20. De bevindingen
+> verderop beschrijven de oorspronkelijke staat en zijn niet allemaal nog actueel. De urgente
+> herstelpunten zijn inmiddels aangepakt; zie de onderstaande actuele status.
+
 **Project:** MindGit - Web dashboard voor het beheren van lokale Git repositories en GitHub synchronisatie  
 **Versie:** 1.3.4 (hoofdproject), 2.0.9 (agent)  
 **Analyse datum:** 2026-11-20  
 **Analyse gehouden door:** Kilo AI Codebase Analyzer
+
+---
+
+## Actuele remediation-status (2026-12-11)
+
+| Bevinding uit de oorspronkelijke analyse | Status |
+|---|---|
+| Ontbrekende `repoWithToken` in GitHub POST-routes | Opgelost; repositoryselectie is op de huidige gebruiker gescopeerd. |
+| Kwetsbare dependencies in de hoofdapp | Opgelost; hoofdapp-audit meldt 0 kwetsbaarheden. |
+| Agent dependency-audit | Opgelost voor production- en dev-dependencies; agent-audit meldt 0 kwetsbaarheden. Ongebruikte `pkg`-devdependency is verwijderd en Zod is bijgewerkt naar v4. |
+| Symlink-/padcontrole en whitelist voor `/` | Aangescherpt; bestaande ancestors en symlinks worden canoniek gecontroleerd en `/` is alleen toegestaan als die expliciet in de roots staat. |
+| Nieuwe gebruikers standaard admin | Opgelost; standaard is `user`. De startmigratie wijzigt de kolomdefault en behoudt bestaande admins; als er geen admin bestaat wordt de oudste gebruiker gepromoveerd. |
+| Sessiefixatie bij web-/API-login | Opgelost; de sessie-ID wordt na succesvolle login vernieuwd. |
+| Fail-open bij ophalen gebruikersrol | Opgelost; de request krijgt HTTP 503 en gaat niet door bij een rolcontrolefout. |
+| Agent-updater zonder veilig manifest-/padgedrag | Aangescherpt; bestandspaden blijven binnen de agent-root en ontbrekende/ongeldige manifests blokkeren updates wanneer verificatie aan staat. Agentversie verhoogd naar 2.0.11. Hashes zijn nog niet apart cryptografisch ondertekend. |
+| Volledige lint-/CI-dekking | Aangescherpt; ESLint controleert nu first-party code (vendor en backups uitgesloten) en CI voert ook agenttests uit. Er zijn nog 292 waarschuwingen, maar geen lint-errors. |
+| Dubbele i18n-keys en parsefout in `lib/repo-helpers.js` | Opgelost. |
+
+### Verificatie na herstel
+
+- Hoofd unit-tests: 24 geslaagd.
+- Hoofd integratietests: 5 geslaagd.
+- Agenttests: 49 geslaagd.
+- Smoke-check: liveness en readiness beide HTTP 200.
+- Hoofdapp en agent: `npm audit` meldt 0 kwetsbaarheden.
+- JavaScript syntaxcheck: geslaagd.
+- Geconfigureerde MariaDB: `users.role` default is gecontroleerd als `user`; bestaande adminaccounts zijn behouden.
+
+### Nog open / lagere prioriteit
+
+- De updater gebruikt SHA-256 uit het remote manifest, maar dat manifest is niet onafhankelijk ondertekend.
+- Er blijven 292 lintwaarschuwingen, vooral consolegebruik en ongebruikte variabelen.
+- Grote routebestanden en verdere cache-/onderhoudsverbeteringen zijn nog niet opgesplitst/aangepakt.
+- Er is geen volledige browseracceptatietest of formele penetratietest uitgevoerd.
 
 ---
 

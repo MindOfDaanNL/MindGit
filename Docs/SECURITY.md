@@ -99,22 +99,20 @@ The remote URL is always stored token-free as `https://github.com/<owner>/<repo>
 ### Sessions
 
 - Sessions are signed with `SESSION_SECRET` from `.env`.
+- Successful web and API password logins rotate the session ID before storing the authenticated user.
+- The session store is the project-owned MariaDB store (`mindgit_sessions`), not Express's in-memory `MemoryStore`.
 - Cookies are:
   - `httpOnly: true` — not readable by JS
   - `sameSite: 'lax'` in dev, `'none'` in production (required for cross-origin)
   - `secure: true` when `NODE_ENV=production`
-  - `maxAge: 86400000` (24 hours)
-- The session store is in-memory by default (`express-session`'s `MemoryStore`). For a multi-process PM2 cluster, swap in `connect-redis` or `connect-mariadb`.
+  - `maxAge: SESSION_TTL_MS` (default: 2 hours)
+- `trust proxy` is configured for one reverse-proxy hop. Ensure the app is not reachable through an untrusted proxy chain and use HTTPS in production.
 
 ### Bearer tokens (API clients)
 
 - On `POST /api/auth/login`, the response includes a random 32-byte hex `token`.
-- The token is stored in an in-memory `Map` in `routes/api.js`:
-  ```js
-  const tokens = new Map(); // token → { id, username }
-  ```
-- They are **not persisted** — they vanish on server restart.
-- They have no expiry. To revoke, restart the server or `POST /api/auth/logout`.
+- Only a SHA-256 hash of the token is stored in the `api_tokens` table; the plaintext token is returned once to the client.
+- Tokens survive server restarts, have a configurable expiry (`API_TOKEN_TTL_MS`, default 7 days), and can be revoked with `POST /api/auth/logout`.
 
 ---
 
@@ -175,7 +173,7 @@ Three layers of rate limiting protect against brute-force and flood attacks. All
 Key details:
 
 - `authLimiter` uses `skipSuccessfulRequests: true` — so failed logins count, successful ones don't. This allows a legitimate user to keep using the app even if someone else tried their username.
-- Limits are per-IP, not per-user. If you're behind a reverse proxy, set `app.set('trust proxy', 1)` so `req.ip` reflects the real client IP. TODO: this is not currently set.
+- Limits are per-IP, not per-user. `app.set('trust proxy', 1)` trusts one reverse-proxy hop. Ensure the app is only reachable through that trusted proxy so clients cannot forge forwarded IP headers.
 
 ---
 

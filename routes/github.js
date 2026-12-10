@@ -4,6 +4,7 @@ const express = require('express');
 const pool = require('../db');
 const { apiRequest } = require('../lib/github-api');
 const { getRepoToken } = require('../lib/settings');
+const { repoWithToken } = require('../lib/repo-access');
 
 const cache = new Map();
 const CACHE_TTL = 60000; // 1 minute cache for GitHub API responses
@@ -14,15 +15,27 @@ async function listRepos(req) {
   return pool.query('SELECT * FROM repos WHERE user_id = ? ORDER BY group_name, name', [req.session.user.id]);
 }
 
-function cachedApiRequest(key, fn) {
-  const cached = cache.get(key);
-  if (cached && Date.now() - cached.time < CACHE_TTL) return cached.data;
-  return fn();
-}
-
-async function setCachedApiRequest(key, data, fn) {
+function setCachedApiRequest(key, data) {
   cache.set(key, { data, time: Date.now() });
   return data;
+}
+
+function formatIssue(issue, repo) {
+  return {
+    repoId: repo.id,
+    repoName: repo.name,
+    repoRemote: repo.remote,
+    number: issue.number,
+    title: issue.title,
+    body: issue.body || '',
+    state: issue.state,
+    author: issue.user ? issue.user.login : 'unknown',
+    comments: issue.comments || 0,
+    labels: (issue.labels || []).map((label) => (typeof label === 'string' ? label : label.name)),
+    htmlUrl: issue.html_url || '',
+    createdAt: issue.created_at,
+    updatedAt: issue.updated_at,
+  };
 }
 
 function back(req, res, path, type, message) {
@@ -42,16 +55,14 @@ router.get('/issues', async (req, res) => {
     if (!repo.remote) continue;
     if (repoFilter && repo.id !== repoFilter) continue;
     const cacheKey = `issues_${repo.id}_${state}`;
-    try {
-      const cached = cache.get(cacheKey);
-      if (cached && Date.now() - cached.time < CACHE_TTL) {
-        for (const issue of cached.data) {
-          if (issue.pull_request) continue;
-          issues.push(issue);
-        }
-        if (issues.length > 0) continue; // skip API call if we have cached data
+    const cached = cache.get(cacheKey);
+    if (cached && Date.now() - cached.time < CACHE_TTL) {
+      for (const issue of cached.data) {
+        if (issue.pull_request) continue;
+        issues.push(formatIssue(issue, repo));
       }
-    } catch {}
+      continue;
+    }
 
     const { token } = await getRepoToken(pool, repo);
     if (!token) continue;
@@ -60,27 +71,10 @@ router.get('/issues', async (req, res) => {
       const issueList = Array.isArray(rows) ? rows : [];
       // Cache the result (remove PRs before caching)
       const toCache = issueList.filter((issue) => !issue.pull_request);
-      try { await setCachedApiRequest(cacheKey, toCache, () => {}); } catch {}
-      for (const issue of issueList) {
-        if (issue.pull_request) continue;
-        issues.push({
-          repoId: repo.id,
-          repoName: repo.name,
-          repoRemote: repo.remote,
-          number: issue.number,
-          title: issue.title,
-          body: issue.body || '',
-          state: issue.state,
-          author: issue.user ? issue.user.login : 'unknown',
-          comments: issue.comments || 0,
-          labels: (issue.labels || []).map((l) => (typeof l === 'string' ? l : l.name)),
-          htmlUrl: issue.html_url || '',
-          createdAt: issue.created_at,
-          updatedAt: issue.updated_at,
-        });
-      }
+      setCachedApiRequest(cacheKey, toCache);
+      issues.push(...toCache.map((issue) => formatIssue(issue, repo)));
     } catch {
-      // repo overslaan bij API-fout
+      // Ga door met de andere repositories wanneer één GitHub-request faalt.
     }
   }
 
@@ -89,7 +83,7 @@ router.get('/issues', async (req, res) => {
 });
 
 router.post('/issues/:repoId/create', async (req, res) => {
-  const { repo, token } = await repoWithToken(req);
+  const { repo, token } = await repoWithToken(pool, req, getRepoToken);
   if (!repo || !token) return back(req, res, '/repos/issues', 'error', 'Repository of token niet gevonden.');
   const title = String(req.body.title || '').trim();
   if (!title) return back(req, res, '/repos/issues', 'error', 'Titel is verplicht.');
@@ -105,7 +99,7 @@ router.post('/issues/:repoId/create', async (req, res) => {
 });
 
 router.post('/issues/:repoId/:number/close', async (req, res) => {
-  const { repo, token } = await repoWithToken(req);
+  const { repo, token } = await repoWithToken(pool, req, getRepoToken);
   if (!repo || !token) return back(req, res, '/repos/issues', 'error', 'Repository of token niet gevonden.');
   try {
     await apiRequest('PATCH', `/repos/${repo.remote}/issues/${req.params.number}`, token, { state: 'closed' });
@@ -116,7 +110,7 @@ router.post('/issues/:repoId/:number/close', async (req, res) => {
 });
 
 router.post('/issues/:repoId/:number/reopen', async (req, res) => {
-  const { repo, token } = await repoWithToken(req);
+  const { repo, token } = await repoWithToken(pool, req, getRepoToken);
   if (!repo || !token) return back(req, res, '/repos/issues?state=closed', 'error', 'Repository of token niet gevonden.');
   try {
     await apiRequest('PATCH', `/repos/${repo.remote}/issues/${req.params.number}`, token, { state: 'open' });
@@ -127,7 +121,7 @@ router.post('/issues/:repoId/:number/reopen', async (req, res) => {
 });
 
 router.post('/issues/:repoId/:number/comment', async (req, res) => {
-  const { repo, token } = await repoWithToken(req);
+  const { repo, token } = await repoWithToken(pool, req, getRepoToken);
   if (!repo || !token) return back(req, res, '/repos/issues', 'error', 'Repository of token niet gevonden.');
   const body = String(req.body.body || '').trim();
   if (!body) return back(req, res, '/repos/issues', 'error', 'Reactie is leeg.');
@@ -151,15 +145,13 @@ router.get('/releases', async (req, res) => {
     
     const entry = { repo, releases: [], tags: [], error: null };
     
-    try {
-      const cached = cache.get(cacheKey);
-      if (cached && Date.now() - cached.time < CACHE_TTL) {
-        entry.releases = cached.data.releases || [];
-        entry.tags = cached.data.tags || [];
-        data.push(entry);
-        continue;
-      }
-    } catch {}
+    const cached = cache.get(cacheKey);
+    if (cached && Date.now() - cached.time < CACHE_TTL) {
+      entry.releases = cached.data.releases || [];
+      entry.tags = cached.data.tags || [];
+      data.push(entry);
+      continue;
+    }
 
     const { token } = await getRepoToken(pool, repo);
     if (!token) {
@@ -181,7 +173,7 @@ router.get('/releases', async (req, res) => {
       }));
       const tags = await apiRequest('GET', `/repos/${repo.remote}/tags?per_page=25`, token);
       entry.tags = (Array.isArray(tags) ? tags : []).map((t) => t.name);
-      try { await setCachedApiRequest(cacheKey, { releases: entry.releases, tags: entry.tags }, () => {}); } catch {}
+      setCachedApiRequest(cacheKey, { releases: entry.releases, tags: entry.tags });
     } catch (err) {
       entry.error = err.message;
     }
@@ -192,7 +184,7 @@ router.get('/releases', async (req, res) => {
 });
 
 router.post('/releases/:repoId/create', async (req, res) => {
-  const { repo, token } = await repoWithToken(req);
+  const { repo, token } = await repoWithToken(pool, req, getRepoToken);
   if (!repo || !token) return back(req, res, '/repos/releases', 'error', 'Repository of token niet gevonden.');
   const tag = String(req.body.tag || '').trim();
   if (!tag) return back(req, res, '/repos/releases', 'error', 'Tag is verplicht.');
@@ -211,7 +203,7 @@ router.post('/releases/:repoId/create', async (req, res) => {
 });
 
 router.post('/releases/:repoId/:releaseId/delete', async (req, res) => {
-  const { repo, token } = await repoWithToken(req);
+  const { repo, token } = await repoWithToken(pool, req, getRepoToken);
   if (!repo || !token) return back(req, res, '/repos/releases', 'error', 'Repository of token niet gevonden.');
   try {
     await apiRequest('DELETE', `/repos/${repo.remote}/releases/${req.params.releaseId}`, token);
@@ -233,14 +225,12 @@ router.get('/actions', async (req, res) => {
     
     const entry = { repo, runs: [], error: null };
     
-    try {
-      const cached = cache.get(cacheKey);
-      if (cached && Date.now() - cached.time < CACHE_TTL) {
-        entry.runs = cached.data.runs || [];
-        data.push(entry);
-        continue;
-      }
-    } catch {}
+    const cached = cache.get(cacheKey);
+    if (cached && Date.now() - cached.time < CACHE_TTL) {
+      entry.runs = cached.data.runs || [];
+      data.push(entry);
+      continue;
+    }
 
     const { token } = await getRepoToken(pool, repo);
     if (!token) {
@@ -261,7 +251,7 @@ router.get('/actions', async (req, res) => {
         htmlUrl: r.html_url || '',
         createdAt: r.created_at,
       }));
-      try { await setCachedApiRequest(cacheKey, { runs: entry.runs }, () => {}); } catch {}
+      setCachedApiRequest(cacheKey, { runs: entry.runs });
     } catch (err) {
       entry.error = err.message;
     }
@@ -272,7 +262,7 @@ router.get('/actions', async (req, res) => {
 });
 
 router.post('/actions/:repoId/:runId/rerun', async (req, res) => {
-  const { repo, token } = await repoWithToken(req);
+  const { repo, token } = await repoWithToken(pool, req, getRepoToken);
   if (!repo || !token) return back(req, res, '/repos/actions', 'error', 'Repository of token niet gevonden.');
   try {
     await apiRequest('POST', `/repos/${repo.remote}/actions/runs/${req.params.runId}/rerun-failed-jobs`, token, {});

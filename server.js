@@ -371,7 +371,7 @@ const isAuth = (req, res, next) => {
   }
   loadSessionRole(req).then(() => next()).catch((err) => {
     console.error('[RBAC] Kon gebruikersrol niet laden:', err.message);
-    next();
+    res.status(503).send('Autorisatie tijdelijk niet beschikbaar. Probeer het later opnieuw.');
   });
 };
 
@@ -683,7 +683,9 @@ async function runStartupPreflight() {
     });
   } catch (e) {
     console.error('[STARTUP] Fatal:', e.stack || e.message);
-    try { await pool.end(); } catch {}
+    try { await pool.end(); } catch {
+      // De databaseverbinding kan bij een mislukte startup al gesloten zijn.
+    }
     process.exit(1);
   }
 })();
@@ -704,13 +706,17 @@ async function gracefulShutdown(signal) {
 
   if (agentWss) {
     for (const client of agentWss.clients) {
-      try { client.close(1001, 'Server shutting down'); } catch {}
+      try { client.close(1001, 'Server shutting down'); } catch {
+        // Andere clients blijven sluiten; de server wordt hierna beëindigd.
+      }
     }
   }
 
   try {
     await new Promise((resolve) => io.close(() => resolve()));
-  } catch {}
+  } catch {
+    // Socket.IO kan al gesloten zijn; ga door met het sluiten van HTTP en DB.
+  }
 
   await new Promise((resolve) => {
     if (!server.listening) return resolve();
@@ -718,7 +724,9 @@ async function gracefulShutdown(signal) {
   });
 
   if (agentWss) {
-    try { await new Promise((resolve) => agentWss.close(() => resolve())); } catch {}
+    try { await new Promise((resolve) => agentWss.close(() => resolve())); } catch {
+      // De WebSocket-server kan al gesloten zijn.
+    }
   }
 
   try { await pool.end(); } catch (e) {

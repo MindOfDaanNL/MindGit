@@ -178,7 +178,7 @@ node scripts/generate-key.js
 # (paste the output into TOKEN_ENCRYPTION_KEY in .env)
 
 # 5. Create an admin user
-node -e "const bcrypt=require('bcryptjs'),pool=require('./db'); bcrypt.hash('your-password',10).then(h=>pool.query('INSERT INTO users (username,password) VALUES (?,?)',['admin',h]).then(()=>{console.log('User created');process.exit(0)}).catch(e=>{console.error(e);process.exit(1)}));"
+node -e "const bcrypt=require('bcryptjs'),pool=require('./db'); bcrypt.hash('your-password',10).then(h=>pool.query('INSERT INTO users (username,password,role) VALUES (?,?,?)',['admin',h,'admin']).then(()=>{console.log('User created');process.exit(0)}).catch(e=>{console.error(e);process.exit(1)}));"
 
 # 6. Run
 npm start
@@ -233,7 +233,7 @@ Open <http://localhost:3050> (or the `PORT` from your `.env`), log in with `admi
 
 5. **Create an admin user**:
    ```bash
-   node -e "const bcrypt=require('bcryptjs'),pool=require('./db'); bcrypt.hash('your-password',10).then(h=>pool.query('INSERT INTO users (username,password) VALUES (?,?)',['admin',h]).then(()=>{console.log('User created');process.exit(0)}).catch(e=>{console.error(e);process.exit(1)}));"
+   node -e "const bcrypt=require('bcryptjs'),pool=require('./db'); bcrypt.hash('your-password',10).then(h=>pool.query('INSERT INTO users (username,password,role) VALUES (?,?,?)',['admin',h,'admin']).then(()=>{console.log('User created');process.exit(0)}).catch(e=>{console.error(e);process.exit(1)}));"
    ```
 
 6. **Start the server**:

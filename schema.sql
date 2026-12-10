@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS users (
   github_token_encrypted TEXT,
   language VARCHAR(5) NOT NULL DEFAULT 'nl',
   theme VARCHAR(20) NOT NULL DEFAULT 'glacier',
-  role ENUM('admin','user') NOT NULL DEFAULT 'admin',
+  role ENUM('admin','user') NOT NULL DEFAULT 'user',
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

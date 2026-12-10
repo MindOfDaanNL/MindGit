@@ -3,6 +3,9 @@
 const js = require('@eslint/js');
 
 module.exports = [
+  {
+    ignores: ['backups/**', 'public/vendor/**'],
+  },
   js.configs.recommended,
   {
     files: ['**/*.js'],
@@ -15,7 +18,7 @@ module.exports = [
         process: 'readonly', Buffer: 'readonly', __dirname: 'readonly', __filename: 'readonly',
         module: 'readonly', require: 'readonly', exports: 'writable', console: 'readonly',
         setInterval: 'readonly', clearInterval: 'readonly', setTimeout: 'readonly', clearTimeout: 'readonly',
-        URL: 'readonly', fetch: 'readonly',
+        URL: 'readonly', fetch: 'readonly', AbortController: 'readonly',
       },
     },
     rules: {

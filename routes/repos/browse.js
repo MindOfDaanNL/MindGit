@@ -69,7 +69,9 @@ router.get('/browse', (req, res, next) => {
         } else {
           files.push({ name: entry.name, type: 'file', path: full });
         }
-      } catch {}
+      } catch {
+        // Sla items over die tijdens het browsen verdwijnen of onleesbaar zijn.
+      }
     }
 
     dirs.sort((a, b) => a.name.localeCompare(b.name));
