@@ -424,7 +424,6 @@
         return row.dataset.path === file.path;
       });
       if (activeEntry) activeEntry.classList.add('active');
-      editor.refresh();
       setDirty(false);
       editor.focus();
     } catch (error) {
@@ -442,6 +441,7 @@
         if (currentFile) {
           renameButton.disabled = false;
           deleteButton.disabled = false;
+          window.requestAnimationFrame(function() { editor.refresh(); });
         }
       }
     }

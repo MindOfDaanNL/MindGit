@@ -2904,7 +2904,7 @@ body {
 .file-tree-load-more { width: calc(100% - 10px); margin: 6px 5px; padding: 8px; border: 1px solid var(--border); border-radius: 5px; background: var(--bg-secondary); color: var(--accent-2); font-size: 11px; cursor: pointer; }
 .file-tree-load-more:hover { background: var(--bg-hover); }
 .file-tree-entry.active { background: var(--accent-soft); color: var(--accent-2); }
-.file-editor-panel { min-width: 0; display: flex; flex-direction: column; }
+.file-editor-panel { min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .file-editor-current { min-width: 0; display: flex; align-items: center; gap: 9px; color: var(--text-primary); font-size: 12px; }
 .file-editor-current span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file-editor-dot { width: 8px; height: 8px; flex: 0 0 8px; border-radius: 50%; background: var(--green); }
@@ -2919,7 +2919,7 @@ body {
 .file-tab-dirty { color: var(--yellow); }
 .file-tab-close { border: 0; background: transparent; color: var(--text-muted); font-size: 15px; line-height: 1; cursor: pointer; }
 .file-tab-close:hover { color: var(--red); }
-.file-editor { flex: 1; min-height: 380px; }
+.file-editor { flex: 1 1 0; min-height: 0; overflow: hidden; }
 .file-editor[hidden] { display: none; }
 .file-editor-empty { flex: 1; display: grid; place-items: center; min-height: 380px; padding: 24px; color: var(--text-muted); text-align: center; font-size: 13px; }
 .file-editor-empty[hidden] { display: none; }
@@ -2927,7 +2927,8 @@ body {
 .file-editor-error[hidden] { display: none; }
 .file-editor-footer { display: flex; align-items: center; gap: 15px; min-height: 30px; padding: 5px 11px; border-top: 1px solid var(--border); color: var(--text-muted); font: 10px 'JetBrains Mono', monospace; }
 .file-editor-shortcut { margin-left: auto; }
-.CodeMirror.cm-s-mindgit { height: 100%; min-height: 380px; background: var(--bg-primary); color: var(--text-primary); font: 13px/1.6 'JetBrains Mono', Consolas, monospace; }
+.CodeMirror.cm-s-mindgit { height: 100%; min-height: 0; background: var(--bg-primary); color: var(--text-primary); font: 13px/1.6 'JetBrains Mono', Consolas, monospace; }
+.file-editor .CodeMirror-scroll { min-height: 0; overflow: auto !important; }
 .CodeMirror.cm-s-mindgit .CodeMirror-gutters { background: var(--bg-secondary); border-right: 1px solid var(--border); }
 .CodeMirror.cm-s-mindgit .CodeMirror-linenumber { color: var(--text-muted); }
 .CodeMirror.cm-s-mindgit .CodeMirror-cursor { border-left-color: var(--text-primary); }
