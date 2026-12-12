@@ -1,0 +1,578 @@
+<% var page = ''; %>
+<%- include('partials/header', { title: t('files.title') + ' - ' + repo.name }) %>
+
+<div class="page-header files-page-header">
+  <div>
+    <div class="files-backline"><a href="/repos/view/<%= repo.id %>">← <%= repo.name %></a></div>
+    <h1><%= t('files.title') %></h1>
+    <p class="page-description"><%= t('files.subtitle') %></p>
+  </div>
+  <div class="header-actions">
+    <button class="btn btn-secondary" id="renameFileBtn" type="button" disabled><%= t('branch.rename') %></button>
+    <button class="btn btn-danger" id="deleteFileBtn" type="button" disabled><%= t('button.delete') %></button>
+    <button class="btn btn-primary" id="saveFileBtn" type="button" disabled><%= t('files.save') %></button>
+  </div>
+</div>
+
+<section class="file-workspace" aria-label="<%= t('files.title') %>">
+  <aside class="file-explorer">
+    <div class="file-explorer-toolbar">
+      <strong><%= t('files.tree') %></strong>
+      <button class="btn btn-success btn-sm" id="newFileBtn" type="button">+ <%= t('files.new') %></button>
+    </div>
+    <label class="file-tree-search-wrap">
+      <span class="sr-only"><%= t('files.search') %></span>
+      <input id="fileTreeSearch" type="search" placeholder="<%= t('files.search') %>" autocomplete="off">
+    </label>
+    <div class="file-tree" id="fileTree" role="tree" aria-label="<%= t('files.tree') %>">
+      <div class="file-tree-message"><%= t('files.loading') %></div>
+    </div>
+  </aside>
+
+  <section class="file-editor-panel">
+    <div class="file-editor-toolbar">
+      <div class="file-editor-current">
+        <span class="file-editor-dot" id="fileEditorDot"></span>
+        <span id="currentFilePath"><%= t('files.select') %></span>
+      </div>
+      <span class="file-editor-status" id="fileEditorStatus" aria-live="polite"></span>
+    </div>
+    <div class="file-tabs" id="fileTabs" role="tablist" aria-label="Open bestanden"></div>
+    <div id="fileEditorError" class="file-editor-error" role="alert" hidden></div>
+    <div class="file-editor-empty" id="fileEditorEmpty"><%= t('files.select') %></div>
+    <div class="file-editor" id="codeEditor" aria-label="<%= t('files.title') %>"></div>
+    <div class="file-editor-footer">
+      <span id="fileEditorMode">Plain text</span>
+      <span id="fileEditorSize"></span>
+      <span>UTF-8</span>
+      <span class="file-editor-shortcut">Ctrl/Cmd + S</span>
+    </div>
+  </section>
+</section>
+
+<link rel="stylesheet" href="/vendor/codemirror/lib/codemirror.css">
+<script src="/vendor/codemirror/lib/codemirror.js"></script>
+<script src="/vendor/codemirror/addon/mode/loadmode.js"></script>
+<script src="/vendor/codemirror/mode/meta.js"></script>
+<script>
+(function() {
+  'use strict';
+
+  var repoId = <%= Number(repo.id) %>;
+  var tree = document.getElementById('fileTree');
+  var editorHost = document.getElementById('codeEditor');
+  var empty = document.getElementById('fileEditorEmpty');
+  var currentPathEl = document.getElementById('currentFilePath');
+  var statusEl = document.getElementById('fileEditorStatus');
+  var errorEl = document.getElementById('fileEditorError');
+  var saveButton = document.getElementById('saveFileBtn');
+  var renameButton = document.getElementById('renameFileBtn');
+  var deleteButton = document.getElementById('deleteFileBtn');
+  var currentFile = null;
+  var currentHash = null;
+  var savedContent = '';
+  var dirty = false;
+  var loadingFile = false;
+  var savingFile = false;
+  var openTabs = [];
+  var openSequence = 0;
+  var editor = CodeMirror(editorHost, {
+    value: '',
+    mode: 'text/plain',
+    theme: 'mindgit',
+    lineNumbers: true,
+    lineWrapping: false,
+    indentUnit: 2,
+    tabSize: 2,
+    indentWithTabs: false,
+    autofocus: false,
+    extraKeys: {
+      'Ctrl-S': saveFile,
+      'Cmd-S': saveFile,
+      Tab: function(cm) {
+        if (cm.somethingSelected()) cm.indentSelection('add');
+        else cm.replaceSelection('  ', 'end');
+      },
+    },
+  });
+  CodeMirror.modeURL = '/vendor/codemirror/mode/%N/%N.js';
+
+  function apiUrl(suffix) { return '/repos/files/' + repoId + suffix; }
+  function setError(message) {
+    errorEl.textContent = message || '';
+    errorEl.hidden = !message;
+  }
+  function fileSize(bytes) {
+    if (!Number.isFinite(Number(bytes))) return '';
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+  }
+  function setDirty(value) {
+    dirty = !!value;
+    if (currentFile) currentFile.dirty = dirty;
+    saveButton.disabled = !currentFile || !dirty || loadingFile || savingFile;
+    statusEl.textContent = dirty ? I18N.filesUnsaved : (currentFile ? I18N.filesSaved : '');
+    document.getElementById('fileEditorDot').classList.toggle('dirty', dirty);
+    renderTabs();
+  }
+  function confirmDiscardEdits() {
+    return !dirty || window.confirm(I18N.filesConfirmLeave);
+  }
+  function relativeUrl(path) { return encodeURIComponent(path); }
+
+  function renderTabs() {
+    var container = document.getElementById('fileTabs');
+    container.replaceChildren();
+    openTabs.forEach(function(tab) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'file-tab' + (currentFile === tab ? ' active' : '');
+      button.setAttribute('role', 'tab');
+      button.setAttribute('aria-selected', String(currentFile === tab));
+      button.title = tab.path;
+      var name = document.createElement('span');
+      name.className = 'file-tab-name';
+      name.textContent = tab.path.split('/').pop() + (tab.dirty ? ' •' : '');
+      button.appendChild(name);
+      var close = document.createElement('span');
+      close.className = 'file-tab-close';
+      close.textContent = '×';
+      close.setAttribute('aria-label', 'Close ' + tab.path);
+      close.addEventListener('click', function(event) {
+        event.stopPropagation();
+        closeTab(tab);
+      });
+      button.appendChild(close);
+      button.addEventListener('click', function() { activateTab(tab); });
+      container.appendChild(button);
+    });
+  }
+
+  function activateTab(tab) {
+    if (!tab || currentFile === tab || savingFile) return;
+    loadingFile = true;
+    currentFile = tab;
+    currentHash = tab.hash;
+    savedContent = tab.savedContent;
+    editor.swapDoc(tab.doc);
+    currentPathEl.textContent = tab.path;
+    document.getElementById('fileEditorSize').textContent = fileSize(tab.size);
+    empty.hidden = true;
+    editorHost.hidden = false;
+    renameButton.disabled = false;
+    deleteButton.disabled = false;
+    setMode(tab.path, tab.path);
+    loadingFile = false;
+    setDirty(editor.getValue() !== savedContent);
+    editor.refresh();
+    editor.focus();
+  }
+
+  function clearActiveFile() {
+    loadingFile = true;
+    currentFile = null;
+    currentHash = null;
+    savedContent = '';
+    dirty = false;
+    editor.swapDoc(new CodeMirror.Doc(''));
+    editor.setOption('mode', 'text/plain');
+    editor.setOption('readOnly', false);
+    editorHost.hidden = true;
+    empty.hidden = false;
+    currentPathEl.textContent = I18N.filesSelect;
+    statusEl.textContent = '';
+    document.getElementById('fileEditorSize').textContent = '';
+    document.getElementById('fileEditorMode').textContent = 'Plain text';
+    document.getElementById('fileEditorDot').classList.remove('dirty');
+    saveButton.disabled = true;
+    renameButton.disabled = true;
+    deleteButton.disabled = true;
+    loadingFile = false;
+    renderTabs();
+  }
+
+  function closeTab(tab) {
+    if (savingFile) return;
+    if (tab.dirty && !window.confirm(I18N.filesConfirmLeave)) return;
+    var wasActive = currentFile === tab;
+    openTabs = openTabs.filter(function(item) { return item !== tab; });
+    if (wasActive) {
+      if (openTabs.length) activateTab(openTabs[openTabs.length - 1]);
+      else clearActiveFile();
+    } else {
+      renderTabs();
+    }
+  }
+
+  async function request(url, options) {
+    var response = await fetch(url, options || {});
+    var data = await response.json().catch(function() { return {}; });
+    if (!response.ok || data.ok === false) {
+      var error = new Error(data.error || I18N.filesLoadError);
+      error.code = data.code || '';
+      error.status = response.status;
+      throw error;
+    }
+    return data;
+  }
+
+  function addTreeMessage(container, text) {
+    var message = document.createElement('div');
+    message.className = 'file-tree-message';
+    message.textContent = text;
+    container.appendChild(message);
+  }
+
+  function makeTreeEntry(item) {
+    var row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'file-tree-entry file-tree-' + item.type;
+    row.setAttribute('role', 'treeitem');
+    row.dataset.path = item.path;
+    row.dataset.search = item.name.toLocaleLowerCase();
+    row.title = item.type === 'symlink' ? I18N.filesSymlink : item.name;
+
+    var icon = document.createElement('span');
+    icon.className = 'file-tree-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.textContent = item.type === 'directory' ? '▸' : item.type === 'symlink' ? '↗' : item.type === 'file' ? '·' : '○';
+    var name = document.createElement('span');
+    name.className = 'file-tree-name';
+    name.textContent = item.name;
+    row.append(icon, name);
+
+    if (item.type === 'file') {
+      var size = document.createElement('span');
+      size.className = 'file-tree-size';
+      size.textContent = fileSize(item.size);
+      row.appendChild(size);
+      row.addEventListener('click', function() { openFile(item); });
+    } else if (item.type === 'directory') {
+      var childList = document.createElement('div');
+      childList.className = 'file-tree-children';
+      childList.dataset.path = item.path;
+      childList.setAttribute('role', 'group');
+      childList.hidden = true;
+      row.setAttribute('aria-expanded', 'false');
+      row.addEventListener('click', function() {
+        var opening = childList.hidden;
+        childList.hidden = !opening;
+        row.setAttribute('aria-expanded', String(opening));
+        icon.textContent = opening ? '▾' : '▸';
+        if (opening && childList.dataset.loaded !== 'true') loadDirectory(item.path, childList);
+      });
+      var wrapper = document.createElement('div');
+      wrapper.className = 'file-tree-node';
+      wrapper.append(row, childList);
+      return wrapper;
+    } else {
+      row.disabled = true;
+    }
+    return row;
+  }
+
+  async function loadDirectory(relativePath, target, offset) {
+    target = target || tree;
+    offset = Number.isSafeInteger(offset) && offset > 0 ? offset : 0;
+    if (!offset) {
+      target.replaceChildren();
+      addTreeMessage(target, I18N.filesLoading);
+    } else {
+      var previousMore = target.querySelector('.file-tree-load-more');
+      if (previousMore) previousMore.remove();
+    }
+    try {
+      var data = await request(apiUrl('/tree?path=' + relativeUrl(relativePath) + '&offset=' + offset));
+      if (!offset) target.replaceChildren();
+      target.dataset.loaded = 'true';
+      if (!data.entries || !data.entries.length) {
+        if (!offset) addTreeMessage(target, I18N.filesEmpty);
+      }
+      (data.entries || []).forEach(function(item) { target.appendChild(makeTreeEntry(item)); });
+      target.dataset.hasMore = data.hasMore ? 'true' : 'false';
+      target.dataset.nextOffset = String(offset + (data.entries || []).length);
+      if (data.hasMore) {
+        var more = document.createElement('button');
+        more.type = 'button';
+        more.className = 'file-tree-load-more';
+        more.textContent = I18N.filesLoadMore + ' (' + data.total + ')';
+        more.addEventListener('click', function() { loadDirectory(relativePath, target, offset + data.entries.length); });
+        target.appendChild(more);
+      }
+      applyTreeFilter();
+    } catch (error) {
+      target.replaceChildren();
+      addTreeMessage(target, error.code === 'Agent is offline'
+        ? I18N.filesNodeOffline
+        : error.code === 'AGENT_FEATURE_UNAVAILABLE' ? I18N.filesAgentUpdate : (error.message || I18N.filesLoadError));
+    }
+  }
+
+  async function revealPath(relativePath) {
+    var parts = relativePath.split('/');
+    var parent = tree;
+    var directoryPath = '';
+    for (var i = 0; i < parts.length - 1; i++) {
+      directoryPath = directoryPath ? directoryPath + '/' + parts[i] : parts[i];
+      var row = await findTreeEntry(parent, directoryPath, 'directory');
+      if (!row) return;
+      row.setAttribute('aria-expanded', 'true');
+      row.querySelector('.file-tree-icon').textContent = '▾';
+      var childList = row.parentElement.querySelector('.file-tree-children');
+      childList.hidden = false;
+      if (childList.dataset.loaded !== 'true') await loadDirectory(directoryPath, childList);
+      parent = childList;
+    }
+  }
+
+  async function findTreeEntry(container, relativePath, type) {
+    function find() {
+      return Array.prototype.find.call(container.querySelectorAll('.file-tree-' + type), function(entry) {
+        return entry.dataset.path === relativePath;
+      });
+    }
+    var entry = find();
+    while (!entry && container.dataset.hasMore === 'true') {
+      await loadDirectory(container === tree ? '' : container.dataset.path || '', container, Number(container.dataset.nextOffset));
+      entry = find();
+    }
+    return entry;
+  }
+
+  function applyTreeFilter() {
+    var term = document.getElementById('fileTreeSearch').value.trim().toLocaleLowerCase();
+    tree.querySelectorAll('.file-tree-entry').forEach(function(entry) {
+      entry.hidden = !!term && entry.dataset.search.indexOf(term) === -1;
+    });
+  }
+
+  var modeDependencies = {
+    htmlmixed: ['xml', 'javascript', 'css'],
+    htmlembedded: ['xml', 'javascript', 'css'],
+    gfm: ['markdown'],
+    jsx: ['javascript', 'xml'],
+    vue: ['xml', 'javascript', 'css'],
+  };
+  var modePromises = {};
+
+  function loadMode(modeName) {
+    if (CodeMirror.modes[modeName]) return Promise.resolve();
+    if (modePromises[modeName]) return modePromises[modeName];
+    modePromises[modeName] = Promise.all((modeDependencies[modeName] || []).map(loadMode)).then(function() {
+      return new Promise(function(resolve, reject) {
+        var script = document.createElement('script');
+        script.src = '/vendor/codemirror/mode/' + encodeURIComponent(modeName) + '/' + encodeURIComponent(modeName) + '.js';
+        script.onload = resolve;
+        script.onerror = function() { reject(new Error('Mode unavailable')); };
+        document.head.appendChild(script);
+      });
+    });
+    return modePromises[modeName];
+  }
+
+  async function setMode(filePath, expectedPath) {
+    var match = CodeMirror.findModeByFileName(filePath);
+    var modeName = match ? match.mode : 'text/plain';
+    var modeMime = match ? (match.mime || match.mode) : 'text/plain';
+    document.getElementById('fileEditorMode').textContent = match ? match.name : 'Plain text';
+    if (!match) {
+      editor.setOption('mode', 'text/plain');
+      return;
+    }
+    try {
+      await loadMode(modeName);
+      if (currentFile && currentFile.path === expectedPath) editor.setOption('mode', modeMime);
+    } catch (error) {
+      if (currentFile && currentFile.path === expectedPath) editor.setOption('mode', 'text/plain');
+    }
+  }
+
+  async function openFile(item) {
+    if (savingFile) return;
+    if (currentFile && currentFile.path === item.path) return;
+    var existingTab = openTabs.find(function(tab) { return tab.path === item.path; });
+    if (existingTab) {
+      activateTab(existingTab);
+      return;
+    }
+    var requestSequence = ++openSequence;
+    setError('');
+    statusEl.textContent = I18N.filesLoading;
+    try {
+      if (item.size > 1024 * 1024) throw new Error(I18N.filesTooLarge);
+      var data = await request(apiUrl('/file?path=' + relativeUrl(item.path)));
+      if (requestSequence !== openSequence) return;
+      var file = data.file;
+      var doc = new CodeMirror.Doc(file.content);
+      var tab = { path: file.path, size: file.size, hash: file.hash, savedContent: file.content, dirty: false, doc: doc };
+      openTabs.push(tab);
+      loadingFile = true;
+      currentFile = tab;
+      currentPathEl.textContent = file.path;
+      currentHash = file.hash;
+      savedContent = file.content;
+      editor.swapDoc(doc);
+      editor.setOption('readOnly', false);
+      editor.clearHistory();
+      setMode(file.path, file.path);
+      document.getElementById('fileEditorSize').textContent = fileSize(file.size);
+      renameButton.disabled = false;
+      deleteButton.disabled = false;
+      tree.querySelectorAll('.file-tree-entry.active').forEach(function(row) { row.classList.remove('active'); });
+      var activeEntry = Array.prototype.find.call(tree.querySelectorAll('.file-tree-file'), function(row) {
+        return row.dataset.path === file.path;
+      });
+      if (activeEntry) activeEntry.classList.add('active');
+      editor.refresh();
+      setDirty(false);
+      editor.focus();
+    } catch (error) {
+      if (requestSequence !== openSequence) return;
+      setError(error.code === 'BINARY_FILE' ? I18N.filesBinary
+        : error.code === 'AGENT_FEATURE_UNAVAILABLE' ? I18N.filesAgentUpdate
+          : error.code === 'Agent is offline' ? I18N.filesNodeOffline : (error.message || I18N.filesLoadError));
+      statusEl.textContent = currentFile ? (dirty ? I18N.filesUnsaved : I18N.filesSaved) : '';
+    } finally {
+      if (requestSequence === openSequence) {
+        loadingFile = false;
+        empty.hidden = !!currentFile;
+        editorHost.hidden = !currentFile;
+        saveButton.disabled = !currentFile || !dirty;
+        if (currentFile) {
+          renameButton.disabled = false;
+          deleteButton.disabled = false;
+        }
+      }
+    }
+  }
+
+  async function saveFile() {
+    if (!currentFile || !dirty || loadingFile || savingFile) return;
+    savingFile = true;
+    var contentSnapshot = editor.getValue();
+    saveButton.disabled = true;
+    statusEl.textContent = I18N.filesLoading;
+    setError('');
+    try {
+      var data = await request(apiUrl('/file'), {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: currentFile.path, content: contentSnapshot, expectedHash: currentHash }),
+      });
+      currentHash = data.file.hash;
+      currentFile.size = data.file.size;
+      currentFile.hash = currentHash;
+      savedContent = contentSnapshot;
+      currentFile.savedContent = contentSnapshot;
+      document.getElementById('fileEditorSize').textContent = fileSize(data.file.size);
+      var treeEntry = await findTreeEntry(tree, currentFile.path, 'file');
+      var treeSize = treeEntry && treeEntry.querySelector('.file-tree-size');
+      if (treeSize) treeSize.textContent = fileSize(data.file.size);
+      savingFile = false;
+      setDirty(editor.getValue() !== contentSnapshot);
+    } catch (error) {
+      savingFile = false;
+      setError(error.code === 'FILE_CHANGED' ? I18N.filesConflict : (error.message || I18N.filesSaveError));
+      statusEl.textContent = '';
+      saveButton.disabled = !currentFile || !dirty;
+    }
+  }
+
+  async function createFile() {
+    if (savingFile) return;
+    var relativePath = window.prompt(I18N.filesCreatePrompt);
+    if (!relativePath) return;
+    try {
+      var data = await request(apiUrl('/file'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: relativePath, content: '' }),
+      });
+      await loadDirectory('', tree);
+      await revealPath(data.file.path);
+      await openFile({ path: data.file.path, size: data.file.size, type: 'file' });
+      statusEl.textContent = I18N.filesCreated;
+    } catch (error) {
+      setError(error.message || I18N.filesSaveError);
+    }
+  }
+
+  async function renameFile() {
+    if (!currentFile || savingFile) return;
+    var newPath = window.prompt(I18N.filesRenamePrompt, currentFile.path);
+    if (!newPath || newPath === currentFile.path) return;
+    try {
+      var data = await request(apiUrl('/file'), {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: currentFile.path, newPath: newPath }),
+      });
+      var renamed = data.path;
+      currentFile.path = renamed;
+      currentPathEl.textContent = renamed;
+      setError('');
+      await loadDirectory('', tree);
+      await revealPath(renamed);
+      tree.querySelectorAll('.file-tree-entry.active').forEach(function(row) { row.classList.remove('active'); });
+      var activeEntry = await findTreeEntry(tree, renamed, 'file');
+      if (activeEntry) activeEntry.classList.add('active');
+      setMode(renamed, renamed);
+      renderTabs();
+      statusEl.textContent = I18N.filesRenamed;
+    } catch (error) {
+      setError(error.message || I18N.filesSaveError);
+    }
+  }
+
+  async function deleteFile() {
+    if (!currentFile || savingFile) return;
+    if (dirty) {
+      if (dirty && !confirmDiscardEdits()) return;
+    }
+    if (!window.confirm(I18N.filesConfirmDelete)) return;
+    var deletedTab = currentFile;
+    var deletedPath = deletedTab.path;
+    try {
+      await request(apiUrl('/file?path=' + relativeUrl(deletedPath) + '&hash=' + encodeURIComponent(currentHash || '')), { method: 'DELETE' });
+      openTabs = openTabs.filter(function(tab) { return tab !== deletedTab; });
+      if (openTabs.length) activateTab(openTabs[openTabs.length - 1]);
+      else clearActiveFile();
+      var parentPath = deletedPath.split('/').slice(0, -1).join('/');
+      if (parentPath) await loadDirectory(parentPath, findTreeDirectory(parentPath));
+      else await loadDirectory('', tree);
+      statusEl.textContent = I18N.filesDeleted;
+    } catch (error) {
+      setError(error.message || I18N.filesSaveError);
+    }
+  }
+
+  function findTreeDirectory(relativePath) {
+    var row = Array.prototype.find.call(tree.querySelectorAll('.file-tree-directory'), function(entry) {
+      return entry.dataset.path === relativePath;
+    });
+    return row ? row.parentElement.querySelector('.file-tree-children') : tree;
+  }
+
+  editor.on('change', function() {
+    if (loadingFile || !currentFile) return;
+    setDirty(editor.getValue() !== savedContent);
+  });
+  saveButton.addEventListener('click', saveFile);
+  renameButton.addEventListener('click', renameFile);
+  deleteButton.addEventListener('click', deleteFile);
+  document.getElementById('newFileBtn').addEventListener('click', createFile);
+  document.getElementById('fileTreeSearch').addEventListener('input', applyTreeFilter);
+  window.addEventListener('beforeunload', function(event) {
+    if (!openTabs.some(function(tab) { return tab.dirty; })) return;
+    event.preventDefault();
+    event.returnValue = '';
+  });
+
+  editorHost.hidden = true;
+  empty.hidden = false;
+  loadDirectory('', tree);
+})();
+</script>
+
+<%- include('partials/footer') %>

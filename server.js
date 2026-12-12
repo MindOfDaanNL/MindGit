@@ -42,6 +42,7 @@ const corsMiddleware = require('cors')({
 const authRoutes = require('./routes/auth');
 const repoRoutes = require('./routes/repos');
 const repoToolsRoutes = require('./routes/repo-tools');
+const fileEditorRoutes = require('./routes/file-editor');
 const githubRoutes = require('./routes/github');
 const backupRoutes = require('./routes/backup');
 const apiRoutes = require('./routes/api');
@@ -146,12 +147,15 @@ app.use(sessionMiddleware);
 
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json({
-  limit: '1mb',
+  limit: '2mb',
   verify: (req, _res, buf) => {
     if (req.path === '/api/webhook/github') req.rawBody = Buffer.from(buf);
   },
 }));
 app.use(express.static(path.join(__dirname, 'public')));
+app.use('/vendor/codemirror/lib', express.static(path.join(__dirname, 'node_modules/codemirror/lib')));
+app.use('/vendor/codemirror/mode', express.static(path.join(__dirname, 'node_modules/codemirror/mode')));
+app.use('/vendor/codemirror/addon', express.static(path.join(__dirname, 'node_modules/codemirror/addon')));
 app.use('/agent/scripts', express.static(path.join(__dirname, 'agent/scripts')));
 
 // Downloadbaar agent-pakket (tar.gz) zodat een node-machine niet het hele
@@ -419,6 +423,7 @@ app.post('/repos/admin/users/:id/role', isAuth, requireAdmin, async (req, res) =
 
 app.use('/repos', isAuth, repoRoutes);
 app.use('/repos', isAuth, repoToolsRoutes);
+app.use('/repos', isAuth, fileEditorRoutes);
 app.use('/repos', isAuth, githubRoutes);
 app.use('/repos', isAuth, backupRoutes);
 

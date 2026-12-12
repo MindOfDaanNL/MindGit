@@ -39,6 +39,7 @@
   <a href="./Docs/MULTI_ACCOUNT.md">Multi-Account</a> ·
   <a href="./Docs/API.md">API</a> ·
   <a href="./Docs/SECURITY.md">Security</a> ·
+  <a href="./Docs/FILE_WORKSPACE.md">File workspace</a> ·
   <a href="./Docs/CLI.md">CLI</a> ·
   <a href="./Docs/ARCHITECTURE.md">Architecture</a> ·
   <a href="./Docs/NODES.md">Nodes</a> ·
@@ -86,6 +87,7 @@
 - ⏳ **Loading states** — sync buttons show progress and are disabled during sync
 - 🛑 **Sync-all confirmation** — confirm before bulk-syncing all repositories
 - 📄 **Diff viewer** — click any changed file to see a coloured diff
+- 📝 **Repository file workspace** — browse, syntax-edit, create, rename and delete text files in server and online-agent repositories
 - 📋 **Commit detail view** — click any commit for author, date, files, and stats
 - 🔔 **Discord notifications** — webhook integration for sync failure alerts
 - ⏰ **Flash messages** auto-dismiss after 5 seconds
@@ -105,6 +107,7 @@
 | **Sync** | Manual single-repo sync with optional custom commit message |
 | **Sync** | Bulk sync-all with confirmation dialog |
 | **Diff** | Click any changed file to view a syntax-coloured diff in a modal |
+| **Files** | Browse repository files, edit UTF-8 text with syntax highlighting, create/rename/delete files, and detect concurrent changes before saving |
 | **Commits** | Click any commit for author, date, subject, body, files and stats |
 | **Notifications** | Discord webhook for sync failure and conflict alerts |
 | **Sync** | Per-repo auto-sync (15s interval, Socket.IO room) |
@@ -428,6 +431,7 @@ MindGit/
 ├── .gitignore
 │
 ├── lib/
+│   ├── file-editor.js    # Repository-scoped text file operations and path validation
 │   ├── crypto.js          # AES-256-GCM encrypt/decrypt for tokens
 │   ├── csrf.js            # CSRF middleware
 │   ├── error.js           # 404 + error handlers
@@ -440,6 +444,7 @@ MindGit/
 │
 ├── routes/
 │   ├── auth.js            # Login / logout (web)
+│   ├── file-editor.js     # Repository-scoped file workspace endpoints
 │   ├── repos.js          # Dashboard, create/add/edit repos, accounts CRUD, browse, sync (web)
 │   └── api.js            # JSON API (auth, repos, branches, conflicts, settings, accounts)
 │

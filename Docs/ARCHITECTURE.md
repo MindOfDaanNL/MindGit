@@ -53,8 +53,12 @@ This document explains how MindGit fits together internally. Read it if you're c
 Routes mounted:
 
 - `app.use('/', authRoutes)` — `/login`, `/logout`
-- `app.use('/api', apiRoutes)` — JSON API (no CSRF)
-- `app.use('/repos', isAuth, syncLimiter, repoRoutes)` — dashboard (auth + rate limited + CSRF)
+- `app.use('/api', apiRoutes)` — JSON API; session-cookie requests are origin-checked, bearer-token clients are CSRF-exempt
+- `app.use('/repos', isAuth, repoRoutes)` — dashboard, repo pages and core repo operations
+- `app.use('/repos', isAuth, repoToolsRoutes)` — staging, commit, tags and gitignore
+- `app.use('/repos', isAuth, fileEditorRoutes)` — repository-scoped file workspace
+- `app.use('/repos', isAuth, githubRoutes)` — GitHub issues, releases, actions and PR pages
+- `app.use('/repos', isAuth, backupRoutes)` — backup management and exports
 - `app.get('/dashboard')` → redirect to `/repos`
 
 Socket.IO is set up on the same HTTP server, sharing the session middleware:
@@ -95,6 +99,10 @@ Auth via `isApiAuth` — accepts either the session cookie or an `Authorization:
 ### 4. Service layer — `lib/`
 
 Each module has one responsibility:
+
+#### `lib/file-editor.js` — repository file operations
+
+The file workspace resolves all paths relative to an owned repository, rejects traversal and symlinks, hides `.git`, limits editable UTF-8 text files to 1 MB, and uses SHA-256 version checks to prevent stale saves. It does not store file contents in MariaDB.
 
 #### `lib/git.js` — git operations
 

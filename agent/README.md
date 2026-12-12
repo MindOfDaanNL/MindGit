@@ -3,6 +3,7 @@
 De **agent** laat MindGit repositories synchroniseren op een andere machine (Windows,
 Linux of macOS). Hij praat via WebSocket met je MindGit-server (de **coordinator**) en
 voert git-taken uit: clonen, syncen, pullen, pushen, branches, status, diffs en meer.
+De repository file workspace kan via de agent ook tekstbestanden in toegewezen repositories lezen en bewerken.
 
 Deze v2 is een **drop-in vervanger** voor de oude agent: hij spreekt exact hetzelfde
 protocol (v1.0), dus je hoeft de MindGit-server niet aan te passen. Daarbovenop is hij
@@ -166,9 +167,9 @@ Op een terminal (of met `LOG_PRETTY=true`) krijg je een leesbare weergave:
    `task_failed`, en bij conflicten met `conflict_detected`.
 
 Read-only taken (`get_status`, `get_branches`, `get_repo_data`, `get_commit`,
-`get_diff`, `browse_dir`) mogen naast een lopende sync draaien. Muterende taken
+`get_diff`, `browse_dir`, `list_files`, `read_file`) mogen naast een lopende sync draaien. Muterende taken
 (`sync`, `clone`, `create`, `fetch`, `pull`, `push`, `switch_branch`,
-`resolve_conflict`) worden één voor één uitgevoerd; een tweede krijgt
+`resolve_conflict`, `write_file`, `create_file`, `rename_file`, `delete_file`) worden één voor één uitgevoerd; een tweede krijgt
 `Agent busy with another task`.
 
 GitHub-tokens komen **per taak** binnen en worden per git-commando als

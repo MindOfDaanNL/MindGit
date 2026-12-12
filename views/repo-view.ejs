@@ -17,6 +17,7 @@
     </div>
     <button id="btnSync" onclick="syncThisRepo()" class="btn btn-primary"><%= t('repoView.syncRepo') %></button>
     <button id="btnAutoSync" onclick="toggleAutoSync()" class="btn btn-secondary"><%= t('repoView.autoSync') %></button>
+    <a href="/repos/files/<%= repo.id %>" class="btn btn-secondary"><%= t('button.files') %></a>
     <a href="/repos" class="btn btn-secondary"><%= t('button.back') %></a>
   </div>
 </div>

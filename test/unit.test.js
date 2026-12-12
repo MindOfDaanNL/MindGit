@@ -158,6 +158,63 @@ const {
 const fs = require('fs');
 const path = require('path');
 
+const fileEditor = require('../lib/file-editor');
+
+test('file editor: list, read, save with version check, create, rename and delete inside repo', async () => {
+  const os = require('os');
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'mindgit-file-editor-'));
+  const repo = path.join(temp, 'repo');
+  fs.mkdirSync(path.join(repo, '.git'), { recursive: true });
+  fs.mkdirSync(path.join(repo, 'src'));
+  fs.writeFileSync(path.join(repo, 'src', 'app.js'), 'const oldValue = 1;\n');
+
+  try {
+    const tree = await fileEditor.listDirectory(repo, 'src');
+    assert.deepStrictEqual(tree.entries.map((entry) => entry.name), ['app.js']);
+    const original = await fileEditor.readFile(repo, 'src/app.js');
+    assert.strictEqual(original.content, 'const oldValue = 1;\n');
+
+    const updated = await fileEditor.writeFile(repo, 'src/app.js', 'const newValue = 2;\n', original.hash);
+    assert.strictEqual(updated.content, 'const newValue = 2;\n');
+    await assert.rejects(
+      () => fileEditor.writeFile(repo, 'src/app.js', 'stale edit', original.hash),
+      (error) => error.code === 'FILE_CHANGED'
+    );
+
+    const created = await fileEditor.createFile(repo, 'src/new.js', 'export {};\n');
+    assert.strictEqual(created.content, 'export {};\n');
+    await fileEditor.renameFile(repo, 'src/new.js', 'src/renamed.js');
+    const renamed = await fileEditor.readFile(repo, 'src/renamed.js');
+    await fileEditor.deleteFile(repo, 'src/renamed.js', renamed.hash);
+    await assert.rejects(() => fileEditor.readFile(repo, 'src/renamed.js'), (error) => error.code === 'NOT_FOUND');
+
+    await assert.rejects(() => fileEditor.readFile(repo, '../outside'), (error) => error.code === 'INVALID_PATH');
+    await assert.rejects(() => fileEditor.readFile(repo, '.git/config'), (error) => error.code === 'INVALID_PATH');
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+test('file editor: refuses symlinks, binary files and oversize files', async () => {
+  const os = require('os');
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'mindgit-file-editor-safe-'));
+  const repo = path.join(temp, 'repo');
+  const outside = path.join(temp, 'outside.txt');
+  fs.mkdirSync(path.join(repo, '.git'), { recursive: true });
+  fs.writeFileSync(outside, 'outside');
+  fs.writeFileSync(path.join(repo, 'binary.bin'), Buffer.from([0, 1, 2]));
+  fs.writeFileSync(path.join(repo, 'large.txt'), Buffer.alloc(fileEditor.MAX_FILE_BYTES + 1, 65));
+
+  try {
+    fs.symlinkSync(outside, path.join(repo, 'linked.txt'));
+    await assert.rejects(() => fileEditor.readFile(repo, 'linked.txt'), (error) => error.code === 'SYMLINK_NOT_ALLOWED');
+    await assert.rejects(() => fileEditor.readFile(repo, 'binary.bin'), (error) => error.code === 'BINARY_FILE');
+    await assert.rejects(() => fileEditor.readFile(repo, 'large.txt'), (error) => error.code === 'FILE_TOO_LARGE');
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
 test('git: tokenize split op whitespace, respecteert quotes', () => {
   assert.deepStrictEqual(tokenize('status --porcelain'), ['status', '--porcelain']);
   assert.deepStrictEqual(tokenize('commit -m "auto-sync: nu"'), ['commit', '-m', 'auto-sync: nu']);

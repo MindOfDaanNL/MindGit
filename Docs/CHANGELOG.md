@@ -44,6 +44,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Repository file workspace with a lazy file tree, self-hosted CodeMirror editor, text file create/rename/delete, atomic saves and stale-write checks.
+- File workspace support for online agent repositories over additive protocol v1.0 messages.
+
 ### Planned
 - Token rotation script with re-encryption
 - `trust proxy` support for rate limiting behind Nginx

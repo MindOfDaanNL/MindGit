@@ -177,6 +177,7 @@
     h += '<div class="repo-actions">';
     h += '<button id="syncBtn-' + esc(repo.id) + '" onclick="syncRepo(' + esc(repo.id) + ')" class="btn btn-primary btn-sm">' + esc(t('button.sync')) + '</button>';
     h += '<a href="/repos/view/' + esc(repo.id) + '" class="btn btn-secondary btn-sm">' + esc(t('button.details')) + '</a>';
+    h += '<a href="/repos/files/' + esc(repo.id) + '" class="btn btn-secondary btn-sm">' + esc(t('button.files')) + '</a>';
     h += '<form method="POST" action="/repos/remove/' + esc(repo.id) + '" style="display:inline-flex" onsubmit="return confirm(I18N.deleteRepoConfirm.replace(\'{name}\', \'' + jsEscape(repo.name) + '\'))">';
     h += csrfInputHtml;
     h += '<button type="submit" class="btn btn-danger btn-sm" title="' + esc(t('button.delete')) + '">&#10005;</button>';
@@ -267,6 +268,7 @@ var T = {
   ahead: "<%= t('repoView.ahead') %>",
   sync: "<%= t('button.sync') %>",
   details: "<%= t('button.details') %>",
+  files: "<%= t('button.files') %>",
   del: "<%= t('button.delete') %>",
   favAdd: "<%= t('favorite.add') %>",
   favRemove: "<%= t('favorite.remove') %>",
@@ -357,6 +359,7 @@ function renderRepoCard(repo) {
   h += '<div class="repo-actions">';
   h += '<button id="syncBtn-' + esc(repo.id) + '" onclick="syncRepo(' + esc(repo.id) + ')" class="btn btn-primary btn-sm">' + esc(T.sync) + '</button>';
   h += '<a href="/repos/view/' + esc(repo.id) + '" class="btn btn-secondary btn-sm">' + esc(T.details) + '</a>';
+  h += '<a href="/repos/files/' + esc(repo.id) + '" class="btn btn-secondary btn-sm">' + esc(T.files) + '</a>';
   h += '<form method="POST" action="/repos/remove/' + esc(repo.id) + '" style="display:inline-flex" onsubmit="return confirm(I18N.deleteRepoConfirm.replace(\'{name}\', \'' + jsEscape(repo.name) + '\'))">';
   h += '<input type="hidden" name="_csrf" value="' + esc(csrfToken) + '">';
   h += '<button type="submit" class="btn btn-danger btn-sm" title="' + esc(T.del) + '">&#10005;</button>';
