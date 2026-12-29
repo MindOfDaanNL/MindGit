@@ -12,6 +12,7 @@
 .env.*.local
 .env.production
 .env.staging
+new-pw.md
 
 # CLI config (bevat GitHub tokens)
 github-repos.json
