@@ -233,7 +233,7 @@ if not exist "%INSTALL_DIR%\.env" (
     >> "%INSTALL_DIR%\.env" echo GIT_MAX_RETRIES=2
     >> "%INSTALL_DIR%\.env" echo.
     >> "%INSTALL_DIR%\.env" echo UPDATE_ENABLED=true
-    >> "%INSTALL_DIR%\.env" echo UPDATE_REPO=MindOfPersonal/Mindgit-agent
+    >> "%INSTALL_DIR%\.env" echo UPDATE_REPO=MindDev058/Mindgit-agent
     >> "%INSTALL_DIR%\.env" echo UPDATE_BRANCH=master
     >> "%INSTALL_DIR%\.env" echo UPDATE_INTERVAL=3600000
     >> "%INSTALL_DIR%\.env" echo UPDATE_VERIFY=true

@@ -241,7 +241,7 @@ Instellen in het `.env` van de agent:
 
 ```
 # Publieke GitHub repo met de agent-bestanden
-UPDATE_REPO=MindOfPersonal/Mindgit-agent
+UPDATE_REPO=MindDev058/Mindgit-agent
 UPDATE_BRANCH=master
 # UPDATE_PATH=agent            # als de bestanden in een submap staan
 # UPDATE_INTERVAL=3600000      # check-interval in ms (default 1 uur)

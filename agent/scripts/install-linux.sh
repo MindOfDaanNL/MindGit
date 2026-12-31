@@ -149,7 +149,7 @@ GIT_MAX_RETRIES=2
 
 # Auto-update (public GitHub repo)
 UPDATE_ENABLED=true
-UPDATE_REPO=MindOfPersonal/Mindgit-agent
+UPDATE_REPO=MindDev058/Mindgit-agent
 UPDATE_BRANCH=master
 UPDATE_INTERVAL=3600000
 UPDATE_VERIFY=true

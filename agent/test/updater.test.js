@@ -12,15 +12,15 @@ test('branchCandidates bevat unieke kandidaten', () => {
 });
 
 test('remoteRawUrl respecteert UPDATE_PATH', () => {
-  const config = { updateRepo: 'MindOfPersonal/Mindgit-agent', updateBranch: 'master', updatePath: '' };
+  const config = { updateRepo: 'MindDev058/Mindgit-agent', updateBranch: 'master', updatePath: '' };
   assert.equal(
     remoteRawUrl(config, 'index.js', 'master'),
-    'https://raw.githubusercontent.com/MindOfPersonal/Mindgit-agent/master/index.js'
+    'https://raw.githubusercontent.com/MindDev058/Mindgit-agent/master/index.js'
   );
   const withPath = { ...config, updatePath: 'agent/' };
   assert.equal(
     remoteRawUrl(withPath, 'index.js', 'master'),
-    'https://raw.githubusercontent.com/MindOfPersonal/Mindgit-agent/master/agent/index.js'
+    'https://raw.githubusercontent.com/MindDev058/Mindgit-agent/master/agent/index.js'
   );
 });
 

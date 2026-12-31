@@ -10,7 +10,7 @@ const { applyUpdate, sha256, resolveUpdatePath } = require('../src/update/update
 const { createSilentLogger } = require('../src/logger');
 
 const config = {
-  updateRepo: 'MindOfPersonal/Mindgit-agent',
+  updateRepo: 'MindDev058/Mindgit-agent',
   updateBranch: 'master',
   updatePath: '',
   updateVerify: true,

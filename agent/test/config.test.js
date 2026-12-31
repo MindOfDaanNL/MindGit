@@ -18,7 +18,7 @@ test('loadConfig vult verstandige defaults', () => {
   assert.equal(config.gitLongTimeout, 30000);
   assert.equal(config.heartbeatInterval, 30000);
   assert.equal(config.taskTimeout, 300000);
-  assert.equal(config.updateRepo, 'MindOfPersonal/Mindgit-agent');
+  assert.equal(config.updateRepo, 'MindDev058/Mindgit-agent');
   assert.equal(config.updateBranch, 'master');
   assert.equal(config.updateEnabled, true);
   assert.deepEqual(config.browseRoots, []);

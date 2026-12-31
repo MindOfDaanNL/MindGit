@@ -64,7 +64,7 @@ taak bij aanmelding, of handmatig starten.
 ### Handmatig
 
 ```bash
-git clone https://github.com/MindOfPersonal/Mindgit-agent.git
+git clone https://github.com/MindDev058/Mindgit-agent.git
 cd Mindgit-agent
 npm install --omit=dev
 cp .env.example .env      # vul COORDINATOR_URL en NODE_KEY in
@@ -90,7 +90,7 @@ GIT_MAX_RETRIES=2
 BROWSE_ROOTS=/home/user/projecten,/srv/repos
 
 UPDATE_ENABLED=true
-UPDATE_REPO=MindOfPersonal/Mindgit-agent
+UPDATE_REPO=MindDev058/Mindgit-agent
 UPDATE_BRANCH=master
 UPDATE_INTERVAL=3600000
 UPDATE_VERIFY=true
@@ -205,7 +205,7 @@ test/                    node --test suites
 ## Auto-update
 
 De agent werkt zichzelf bij vanuit de publieke repo
-[`MindOfPersonal/Mindgit-agent`](https://github.com/MindOfPersonal/Mindgit-agent).
+[`MindDev058/Mindgit-agent`](https://github.com/MindDev058/Mindgit-agent).
 
 1. Bij de start (na 10 s) en daarna elk uur haalt hij `package.json` op.
 2. Is de remote-versie hoger, dan leest hij `update-manifest.json` (sha256 per bestand).
@@ -226,7 +226,7 @@ De agent werkt zichzelf bij vanuit de publieke repo
    bijv. `2.0.0` → `2.0.1`). Zonder versieverhoging ziet de agent géén update.
 3. Draai `npm run manifest` → werkt `update-manifest.json` bij (sha256 per bestand).
 4. Draai `npm test` (alles groen).
-5. `git add -A && git commit && git push` naar `MindOfPersonal/Mindgit-agent`
+5. `git add -A && git commit && git push` naar `MindDev058/Mindgit-agent`
    (branch `master`).
 6. De nodes pakken het vanzelf op (bij hun volgende check), of forceer het op een
    node met `node index.js update` en herstart de service.
@@ -252,7 +252,7 @@ cd ~/.local/share/mindgit-agent && npm install --omit=dev
 Of gebruik het installatiescript opnieuw (het werkt de map bij en houdt `.env`).
 
 Daarna werkt de v2-agent en gaan **alle volgende updates automatisch via deze
-repo** (`MindOfPersonal/Mindgit-agent`).
+repo** (`MindDev058/Mindgit-agent`).
 
 ---
 

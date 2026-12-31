@@ -89,7 +89,7 @@ const schema = z.object({
     .transform((v) => String(v).split(',').map((s) => s.trim()).filter(Boolean)),
 
   updateEnabled: bool(true),
-  updateRepo: z.string().trim().default('MindOfPersonal/Mindgit-agent'),
+  updateRepo: z.string().trim().default('MindDev058/Mindgit-agent'),
   updateBranch: z.string().trim().default('master'),
   updatePath: z.string().trim().optional().default(''),
   updateInterval: int(3600000, { min: 60000 }),
