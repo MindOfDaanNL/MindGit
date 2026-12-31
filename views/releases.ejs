@@ -25,8 +25,8 @@
         <div class="alert alert-danger" style="margin-bottom:12px;"><%= entry.error %></div>
       <% } %>
 
-      <div style="display:flex;gap:20px;flex-wrap:wrap;">
-        <div style="flex:2;min-width:280px;">
+      <div class="release-layout">
+        <div class="release-main">
           <div class="muted" style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;"><%= t('releases.title') %></div>
           <% if (!entry.releases.length) { %>
             <div class="muted" style="font-size:13px;"><%= t('releases.empty') %></div>
@@ -53,7 +53,7 @@
           <% } %>
         </div>
 
-        <div style="flex:1;min-width:240px;">
+        <div class="release-side">
           <div class="muted" style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;"><%= t('releases.tags') %></div>
           <div class="chip-row" style="margin-bottom:16px;">
             <% if (!entry.tags.length) { %><span class="muted" style="font-size:13px;"><%= t('releases.noTags') %></span><% } %>

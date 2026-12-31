@@ -9,9 +9,9 @@
 </div>
 
 <% if (nodeKey) { %>
-<div class="alert alert-success" style="margin-bottom: 20px;">
+<div class="alert alert-success node-key-alert" style="margin-bottom: 20px;">
   <strong>Nieuwe node aangemaakt!</strong><br>
-  <small>Node Key (sleep deze veilig op je doel-machine):</small><br>
+  <small>Node Key (sla deze veilig op je doelmachine op):</small><br>
   <code style="font-size:14px;word-break:break-all;margin-top:8px;display:block;"><%= nodeKey %></code>
   <textarea id="nodeKeyTextarea" style="display:none;"><%- nodeKey %></textarea>
   <button class="btn btn-secondary btn-sm" onclick="downloadNodeKey()" style="margin-left:10px;margin-top:10px;">Download Key</button>
@@ -26,7 +26,7 @@
       <h2><%= t('nodes.agentDownloads') || 'Agent downloaden' %></h2>
     </div>
     <p class="help-text" style="margin-bottom:12px;"><%- t('nodes.downloadHint') || 'Download dit bestand op de doel-machine en draai: <code>install-windows.bat --coordinator=&lt;url&gt; --node-key=JOUW_NODE_KEY</code>' %></p>
-    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+    <div class="node-download-actions">
       <a class="btn btn-primary" href="/agent/scripts/install-windows.bat" download><%= t('nodes.downloadWindows') || 'Windows installatiescript (.bat)' %></a>
       <a class="btn btn-secondary" href="/agent/scripts/install-linux.sh" download><%= t('nodes.downloadLinux') || 'Linux/macOS installatiescript (.sh)' %></a>
       <a class="btn btn-secondary" href="/agent/download"><%= t('nodes.downloadPackage') || 'Agent-pakket (tar.gz)' %></a>
@@ -39,7 +39,7 @@
     </div>
     <form method="POST" action="/repos/nodes/add">
       <%- (typeof csrfInput !== 'undefined' ? csrfInput : '') %>
-      <div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+      <div class="form-row">
         <div class="form-group">
           <label for="nodeName"><%= t('nodes.name') || 'Naam' %> *</label>
           <input type="text" id="nodeName" name="name" required placeholder="<%= t('nodes.namePlaceholder') || 'bv. Windows PC, Productie Server' %>">
@@ -70,8 +70,8 @@
       <strong><%= t('nodes.quickStart') || 'Snelstart:' %></strong>
       <ol style="margin:8px 0 0 20px;">
         <li><%= t('nodes.step1') || 'Klik "Node toevoegen" en geef een naam (bijv. "Mijn Windows PC")' %></li>
-        <li><%= t('nodes.step2') || 'Kopieer de gegenereerde <strong>Node Key</strong>' %></li>
-        <li><%= t('nodes.step3') || 'Op de doel-machine: <code>curl -fsSL <url>/agent/scripts/install-linux.sh | bash -s -- --coordinator=http://jouw-server:3050 --node-key=JOUW_KEY</code>' %></li>
+        <li><%- t('nodes.step2') %></li>
+        <li><%- t('nodes.step3') %></li>
         <li><%= t('nodes.step4') || 'Maak daarna een repository via de "Nieuwe repo"-pagina en kies deze agent als doel.' %></li>
       </ol>
     </div>
@@ -114,7 +114,7 @@
         <div class="node-edit-form" id="edit-node-<%= node.id %>" style="display:none;padding:16px;background:var(--bg-card);border-radius:8px;">
           <form method="POST" action="/repos/nodes/<%= node.id %>/edit">
             <%- (typeof csrfInput !== 'undefined' ? csrfInput : '') %>
-            <div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+            <div class="form-row">
               <div class="form-group">
                 <label><%= t('nodes.name') || 'Naam' %></label>
                 <input type="text" name="name" value="<%= node.name %>" required>
@@ -182,7 +182,7 @@
         <div class="node-edit-form" id="edit-node-<%= node.id %>" style="display:none;padding:16px;background:var(--bg-card);border-radius:8px;">
           <form method="POST" action="/repos/nodes/<%= node.id %>/edit">
             <%- (typeof csrfInput !== 'undefined' ? csrfInput : '') %>
-            <div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+            <div class="form-row">
               <div class="form-group">
                 <label><%= t('nodes.name') || 'Naam' %></label>
                 <input type="text" name="name" value="<%= node.name %>" required>

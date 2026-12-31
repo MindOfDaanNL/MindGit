@@ -43,6 +43,74 @@ test('theme: Oud & Nieuw decoration is isolated to the selected dashboard theme'
   assert.doesNotMatch(normal, /class="newyear-logo"/);
 });
 
+test('ui: repository status displays unlinked and offline states accurately', async () => {
+  const ejs = require('ejs');
+  const path = require('path');
+  const { makeT } = require('../lib/i18n');
+  const common = {
+    t: makeT('nl'), lang: 'nl', theme: 'glacier', themeCss: getThemeCss('glacier'),
+    user: { username: 'test', role: 'user' }, messages: {}, i18nClient: {}, csrfInput: '',
+    accounts: [], currentAccount: null, tags: [], logs: [], logEntries: '', changedFiles: '', gitStatus: '',
+    nodeTask: null, nodeAssignment: null, showConflict: false, repoIsLocal: true,
+  };
+  const repo = { id: 7, name: 'Test', path: '/test', remote: '', color: 'gray', changes: 0, behindCount: 0, aheadCount: 0 };
+  const view = path.join(__dirname, '../views/repo-view.ejs');
+  const unlinked = await ejs.renderFile(view, { ...common, repo: { ...repo, status: 'ok-no-remote' } });
+  assert.match(unlinked, /id="metaStatus">[\s\S]*?Geen remote gekoppeld/);
+  assert.doesNotMatch(unlinked.match(/id="metaStatus">[\s\S]*?<\/div>/)[0], /Up-to-date/);
+  const offline = await ejs.renderFile(view, { ...common, repo: { ...repo, status: 'node-offline' } });
+  assert.match(offline, /id="metaStatus">[\s\S]*?Agent offline/);
+  const clean = await ejs.renderFile(view, { ...common, repo: { ...repo, status: 'clean', color: 'green' } });
+  assert.match(clean, /id="repoStatusRing"[^>]*>\s*✓/);
+
+  const dashboard = await ejs.renderFile(path.join(__dirname, '../views/dashboard.ejs'), {
+    ...common, repos: [{ ...repo, status: 'ok-no-remote' }], tagList: [], savedFilters: [],
+  });
+  const card = dashboard.match(/class="repo-card status-gray"[\s\S]*?<div class="repo-actions">/)[0];
+  assert.match(card, /Geen remote gekoppeld/);
+  assert.doesNotMatch(card, /Up-to-date/);
+});
+
+test('ui: mobile menu keeps accessibility and modal scroll state in sync', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const vm = require('vm');
+  const events = {};
+  const button = {
+    attributes: {}, addEventListener: (name, fn) => { events['button:' + name] = fn; },
+    setAttribute(name, value) { this.attributes[name] = value; }, focus() { this.focused = true; },
+  };
+  const classes = new Set();
+  const sidebar = {
+    inert: false, classList: { add: (value) => classes.add(value), remove: (value) => classes.delete(value), contains: (value) => classes.has(value) },
+    addEventListener: (name, fn) => { events['sidebar:' + name] = fn; },
+  };
+  let backdrop = null;
+  const document = {
+    body: { style: {}, appendChild: (element) => { backdrop = element; } },
+    getElementById: (id) => id === 'mobileMenuBtn' ? button : id === 'sidebar' ? sidebar : null,
+    querySelector: (selector) => selector === '.sidebar-backdrop' ? backdrop : null,
+    addEventListener: (name, fn) => { events['document:' + name] = fn; },
+    createElement: () => ({ addEventListener() {}, remove() { backdrop = null; } }),
+  };
+  const window = { innerWidth: 375, addEventListener: (name, fn) => { events['window:' + name] = fn; } };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../public/app.js'), 'utf8'), { document, window });
+  assert.strictEqual(sidebar.inert, true);
+  assert.strictEqual(button.attributes['aria-expanded'], 'false');
+  events['button:click']();
+  assert.strictEqual(sidebar.inert, false);
+  assert.strictEqual(button.attributes['aria-expanded'], 'true');
+  events['document:keydown']({ key: 'Escape' });
+  assert.strictEqual(sidebar.inert, true);
+  assert.strictEqual(button.focused, true);
+  document.body.style.overflow = 'hidden';
+  events['document:keydown']({ key: 'Escape' });
+  assert.strictEqual(document.body.style.overflow, 'hidden');
+  window.innerWidth = 1440;
+  events['window:resize']();
+  assert.strictEqual(sidebar.inert, false);
+});
+
 // --- crypto ---------------------------------------------------------------
 process.env.TOKEN_ENCRYPTION_KEY = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'; // 32-byte hex key
 const { encrypt, decrypt, isEncrypted, getKey } = require('../lib/crypto');

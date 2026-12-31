@@ -2,11 +2,20 @@
   var btn = document.getElementById('mobileMenuBtn');
   var sidebar = document.getElementById('sidebar');
 
-  function closeSidebar() {
-    if (!sidebar) return;
+  function updateSidebarAccessibility() {
+    if (!sidebar || !btn) return;
+    var open = sidebar.classList.contains('open');
+    btn.setAttribute('aria-expanded', String(open));
+    sidebar.inert = window.innerWidth <= 1024 && !open;
+  }
+
+  function closeSidebar(restoreFocus) {
+    if (!sidebar || !sidebar.classList.contains('open')) return;
     sidebar.classList.remove('open');
     toggleBackdrop(false);
     document.body.style.overflow = '';
+    updateSidebarAccessibility();
+    if (restoreFocus && btn) btn.focus();
   }
 
   function openSidebar() {
@@ -14,11 +23,12 @@
     sidebar.classList.add('open');
     toggleBackdrop(true);
     document.body.style.overflow = 'hidden';
+    updateSidebarAccessibility();
   }
 
   if (btn && sidebar) {
     btn.addEventListener('click', function() {
-      if (sidebar.classList.contains('open')) closeSidebar();
+      if (sidebar.classList.contains('open')) closeSidebar(false);
       else openSidebar();
     });
 
@@ -26,14 +36,15 @@
     sidebar.addEventListener('click', function(e) {
       if (window.innerWidth <= 1024) {
         var link = e.target.closest('a');
-        if (link || e.target === sidebar) closeSidebar();
+        if (link || e.target === sidebar) closeSidebar(false);
       }
     });
 
     // Sluit met Escape
     document.addEventListener('keydown', function(e) {
-      if (e.key === 'Escape') closeSidebar();
+      if (e.key === 'Escape') closeSidebar(true);
     });
+    updateSidebarAccessibility();
   }
 
   function toggleBackdrop(show) {
@@ -45,15 +56,16 @@
     if (existing) return;
     var backdrop = document.createElement('div');
     backdrop.className = 'sidebar-backdrop';
-    backdrop.addEventListener('click', closeSidebar);
+    backdrop.addEventListener('click', function() { closeSidebar(true); });
     document.body.appendChild(backdrop);
   }
 
   // Sluit menu bij venster resize naar desktop
   window.addEventListener('resize', function() {
     if (window.innerWidth > 1024 && sidebar && sidebar.classList.contains('open')) {
-      closeSidebar();
+      closeSidebar(false);
     }
+    updateSidebarAccessibility();
   });
 
   // --- CSRF helper voor fetch-API calls ---------------------------------

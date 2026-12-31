@@ -140,7 +140,7 @@
           <tbody>
             <% repoStats.forEach(function(r) { %>
               <tr>
-                <td><%= r.favorite ? '&#9733; ' : '' %><%= r.name %></td>
+                <td><%= r.favorite ? '★ ' : '' %><%= r.name %></td>
                 <td style="text-align:right;"><code><%= fmtSize(r.size) %></code></td>
               </tr>
             <% }); %>

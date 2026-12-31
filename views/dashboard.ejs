@@ -130,9 +130,10 @@
     var ringNum = '';
     var ringArrow = '';
     if (repo.status === 'clean') { ringNum = '&#10003;'; }
-    else if (repo.status === 'changes' || repo.status === 'both') { ringNum = esc(repo.changes || '!'); }
+    else if (repo.status === 'changes' || repo.status === 'changes-no-remote' || repo.status === 'both') { ringNum = esc(repo.changes || '!'); }
     else if (repo.status === 'behind') { ringNum = '&#8595;'; }
     else if (repo.status === 'no-git') { ringNum = '!'; }
+    else if (repo.status !== 'clean') { ringNum = '?'; }
     if (repo.status === 'both') { ringArrow = '&#8595;'; }
 
     var repoTags = repo.tags || [];
@@ -168,7 +169,16 @@
     h += '<div class="repo-badges-left">';
     if (repo.changes > 0) {
       h += '<span class="badge badge-yellow">&#9998; ' + esc(repo.changes) + ' ' + esc(t('repoView.changes')) + '</span>';
-    } else {
+    }
+    if (repo.agentOffline || repo.status === 'node-offline') {
+      h += '<span class="badge badge-neutral">' + esc(t('repoView.nodeOffline')) + '</span>';
+    } else if (repo.status === 'no-git') {
+      h += '<span class="badge badge-red">' + esc(t('repoView.notGit')) + '</span>';
+    } else if (repo.status === 'ok-no-remote' || repo.status === 'changes-no-remote') {
+      h += '<span class="badge badge-neutral">' + esc(t('repoView.noRemote')) + '</span>';
+    } else if (repo.status === 'node-unknown') {
+      h += '<span class="badge badge-neutral">' + esc(t('repoView.statusUnknown')) + '</span>';
+    } else if (repo.status === 'clean' && !repo.changes && !repo.behindCount && !repo.aheadCount) {
       h += '<span class="badge badge-green">' + esc(t('repoView.upToDate')) + '</span>';
     }
     if (repo.behindCount > 0) { h += '<span class="badge badge-cyan">&#8595; ' + esc(repo.behindCount) + ' ' + esc(t('repoView.behind')) + '</span>'; }
@@ -264,6 +274,10 @@ var T = {
   },
   changes: "<%= t('repoView.changes') %>",
   upToDate: "<%= t('repoView.upToDate') %>",
+  noRemote: "<%= t('repoView.noRemote') %>",
+  notGit: "<%= t('repoView.notGit') %>",
+  nodeOffline: "<%= t('repoView.nodeOffline') %>",
+  statusUnknown: "<%= t('repoView.statusUnknown') %>",
   behind: "<%= t('repoView.behind') %>",
   ahead: "<%= t('repoView.ahead') %>",
   sync: "<%= t('button.sync') %>",
@@ -313,9 +327,10 @@ function renderRepoCard(repo) {
   var ringNum = '';
   var ringArrow = '';
   if (status === 'clean') { ringNum = '&#10003;'; }
-  else if (status === 'changes' || status === 'both') { ringNum = esc(repo.changes || '!'); }
+  else if (status === 'changes' || status === 'changes-no-remote' || status === 'both') { ringNum = esc(repo.changes || '!'); }
   else if (status === 'behind') { ringNum = '&#8595;'; }
   else if (status === 'no-git') { ringNum = '!'; }
+  else if (status !== 'clean') { ringNum = '?'; }
   if (status === 'both') { ringArrow = '&#8595;'; }
 
   var repoTags = repo.tags || [];
@@ -350,7 +365,16 @@ function renderRepoCard(repo) {
   h += '<div class="repo-badges-left">';
   if (repo.changes > 0) {
     h += '<span class="badge badge-yellow">&#9998; ' + esc(repo.changes) + ' ' + esc(T.changes) + '</span>';
-  } else {
+  }
+  if (repo.agentOffline || status === 'node-offline') {
+    h += '<span class="badge badge-neutral">' + esc(T.nodeOffline) + '</span>';
+  } else if (status === 'no-git') {
+    h += '<span class="badge badge-red">' + esc(T.notGit) + '</span>';
+  } else if (status === 'ok-no-remote' || status === 'changes-no-remote') {
+    h += '<span class="badge badge-neutral">' + esc(T.noRemote) + '</span>';
+  } else if (status === 'node-unknown') {
+    h += '<span class="badge badge-neutral">' + esc(T.statusUnknown) + '</span>';
+  } else if (status === 'clean' && !repo.changes && !repo.behindCount && !repo.aheadCount) {
     h += '<span class="badge badge-green">' + esc(T.upToDate) + '</span>';
   }
   if (repo.behindCount > 0) { h += '<span class="badge badge-cyan">&#8595; ' + esc(repo.behindCount) + ' ' + esc(T.behind) + '</span>'; }

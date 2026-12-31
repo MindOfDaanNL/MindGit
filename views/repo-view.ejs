@@ -5,7 +5,7 @@
   <div>
     <h1 class="flex items-center gap-3">
       <span class="repo-status-ring <%= repo.color %>" id="repoStatusRing" style="display:inline-flex;min-width:40px;width:40px;height:40px;padding:0 4px;font-size:13px;line-height:1;letter-spacing:-0.3px;white-space:nowrap;overflow:hidden;">
-        <%= repo.status === 'clean' ? '&#10003;' : (repo.changes > 0 ? repo.changes : '?') %>
+        <%= repo.status === 'clean' ? '✓' : (repo.changes > 0 ? repo.changes : '?') %>
       </span>
       <span id="repoName"><%= repo.name %></span>
     </h1>
@@ -55,7 +55,11 @@
       <% if (repo.changes > 0) { %><span class="badge badge-yellow"><%= repo.changes %> <%= t('repoView.changes') %></span><% } %>
       <% if (repo.behindCount > 0) { %><span class="badge badge-cyan"><%= repo.behindCount %> <%= t('repoView.behind') %></span><% } %>
       <% if (repo.aheadCount > 0) { %><span class="badge badge-green"><%= repo.aheadCount %> <%= t('repoView.ahead') %></span><% } %>
-      <% if (repo.changes === 0 && repo.behindCount === 0 && repo.aheadCount === 0) { %><span class="badge badge-green"><%= t('repoView.upToDate') %></span><% } %>
+      <% if (repo.status === 'no-git') { %><span class="badge badge-red"><%= t('repoView.notGit') %></span>
+      <% } else if (repo.status === 'ok-no-remote' || repo.status === 'changes-no-remote') { %><span class="badge badge-neutral"><%= t('repoView.noRemote') %></span>
+      <% } else if (repo.status === 'node-offline') { %><span class="badge badge-neutral"><%= t('repoView.nodeOffline') %></span>
+      <% } else if (repo.status === 'node-unknown') { %><span class="badge badge-neutral"><%= t('repoView.statusUnknown') %></span>
+      <% } else if (repo.status === 'clean' && repo.changes === 0 && repo.behindCount === 0 && repo.aheadCount === 0) { %><span class="badge badge-green"><%= t('repoView.upToDate') %></span><% } %>
     </span>
   </div>
 </div>
@@ -334,8 +338,6 @@ function renderColoredLines(text) {
   }).join('\n');
 }
 
-var statusColors = {green:'#28a745',yellow:'#ffc107',orange:'#fd7e14',cyan:'#17a2b8',red:'#dc3545',gray:'#6c757d'};
-
 function updateUI(data) {
   var st = data.status;
   var gd = data.gitData;
@@ -346,11 +348,9 @@ function updateUI(data) {
 
   var ring = document.getElementById('repoStatusRing');
   ring.className = 'repo-status-ring ' + st.color;
-  if (st.status === 'clean') ring.innerHTML = '&#10003;';
-  else if (st.changes > 0) ring.innerHTML = st.changes;
-  else ring.innerHTML = '?';
-  ring.style.background = (statusColors[st.color] || '#6c757d');
-  ring.style.borderColor = (statusColors[st.color] || '#6c757d');
+  if (st.status === 'clean') ring.textContent = '✓';
+  else if (st.changes > 0) ring.textContent = st.changes;
+  else ring.textContent = '?';
 
   var metaStatus = document.getElementById('metaStatus');
   var html = '';
@@ -358,11 +358,19 @@ function updateUI(data) {
   var bhLabel = "<%= t('repoView.behind') %>";
   var ahLabel = "<%= t('repoView.ahead') %>";
   var upLabel = "<%= t('repoView.upToDate') %>";
+  var noRemoteLabel = <%- JSON.stringify(t('repoView.noRemote')).replace(/</g, '\\u003c') %>;
+  var notGitLabel = <%- JSON.stringify(t('repoView.notGit')).replace(/</g, '\\u003c') %>;
+  var nodeOfflineLabel = <%- JSON.stringify(t('repoView.nodeOffline')).replace(/</g, '\\u003c') %>;
+  var statusUnknownLabel = <%- JSON.stringify(t('repoView.statusUnknown')).replace(/</g, '\\u003c') %>;
   var dateLocale = "<%= (typeof lang !== 'undefined' && lang === 'en') ? 'en-US' : 'nl-NL' %>";
   if (st.changes > 0) html += '<span class="badge badge-yellow">' + st.changes + ' ' + chLabel + '</span> ';
   if (st.behindCount > 0) html += '<span class="badge badge-cyan">' + st.behindCount + ' ' + bhLabel + '</span> ';
   if (st.aheadCount > 0) html += '<span class="badge badge-green">' + st.aheadCount + ' ' + ahLabel + '</span> ';
-  if (st.changes === 0 && st.behindCount === 0 && st.aheadCount === 0) html += '<span class="badge badge-green">' + upLabel + '</span>';
+  if (st.status === 'no-git') html += '<span class="badge badge-red">' + notGitLabel + '</span>';
+  else if (st.status === 'ok-no-remote' || st.status === 'changes-no-remote') html += '<span class="badge badge-neutral">' + noRemoteLabel + '</span>';
+  else if (st.status === 'node-offline') html += '<span class="badge badge-neutral">' + nodeOfflineLabel + '</span>';
+  else if (st.status === 'node-unknown') html += '<span class="badge badge-neutral">' + statusUnknownLabel + '</span>';
+  else if (st.status === 'clean' && st.changes === 0 && st.behindCount === 0 && st.aheadCount === 0) html += '<span class="badge badge-green">' + upLabel + '</span>';
   metaStatus.innerHTML = html;
 }
 

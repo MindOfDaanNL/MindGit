@@ -35,7 +35,7 @@
   </div>
   <% } %>
   <header class="topbar" id="topbar">
-    <button class="topbar-menu-btn" id="mobileMenuBtn" aria-label="Menu openen">&#9776;</button>
+    <button type="button" class="topbar-menu-btn" id="mobileMenuBtn" aria-label="<%= t('nav.menu') %>" aria-controls="sidebar" aria-expanded="false">&#9776;</button>
     <div class="topbar-brand">
       <% if (typeof theme !== 'undefined' && theme === 'oudnieuw') { %><span class="newyear-logo newyear-logo-mobile"><img class="topbar-logo" src="/icons/logo.png" alt="MindGit"></span><% } else { %><img class="topbar-logo" src="/icons/logo.png" alt="MindGit"><% } %>
       <span>MindGit</span>

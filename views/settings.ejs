@@ -117,7 +117,7 @@
           <div class="account-edit-form" id="edit-<%= acc.id %>" style="display:none;">
             <form method="POST" action="/repos/accounts/<%= acc.id %>/edit">
               <%- (typeof csrfInput !== 'undefined' ? csrfInput : '') %>
-              <div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+              <div class="form-row">
                 <div class="form-group">
                   <label><%= t('field.label') %></label>
                   <input type="text" name="label" value="<%= acc.label %>" required>
@@ -153,7 +153,7 @@
     <h3 style="margin-bottom:12px;"><%= t('settings.addTitle') %></h3>
     <form method="POST" action="/repos/accounts/add">
       <%- (typeof csrfInput !== 'undefined' ? csrfInput : '') %>
-      <div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+      <div class="form-row">
         <div class="form-group">
           <label for="addLabel"><%= t('field.label') %></label>
           <input type="text" id="addLabel" name="label" required placeholder="<%= t('placeholder.label') %>">
