@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="csrf-token" content="<%= typeof csrfToken !== 'undefined' ? csrfToken : '' %>">
-  <meta name="theme-color" content="<%= typeof theme !== 'undefined' && theme === 'kerst' ? '#07130f' : (typeof theme !== 'undefined' && theme === 'dark' ? '#05050d' : '#0a0a1a') %>">
+  <meta name="theme-color" content="<%= typeof theme !== 'undefined' && theme === 'kerst' ? '#07130f' : (typeof theme !== 'undefined' && theme === 'oudnieuw' ? '#071321' : (typeof theme !== 'undefined' && theme === 'dark' ? '#05050d' : '#0a0a1a')) %>">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -23,14 +23,21 @@
   <link rel="apple-touch-icon" href="/icons/logo.png">
   <title><%= typeof title !== 'undefined' ? title + ' - ' : '' %>MindGit</title>
   <link rel="stylesheet" href="/style.css<%= typeof cssVersion !== 'undefined' && cssVersion ? '?v=' + cssVersion : '' %>">
-  <% if (typeof themeCss !== 'undefined') { %><style><%= themeCss %></style><% } %>
+  <% if (typeof themeCss !== 'undefined') { %><style><% if (typeof theme !== 'undefined' && theme === 'oudnieuw') { %><%- themeCss %><% } else { %><%= themeCss %><% } %></style><% } %>
 </head>
 <body class="<%= typeof bodyClass !== 'undefined' ? bodyClass : '' %> theme-<%= typeof theme !== 'undefined' ? theme : 'glacier' %>">
   <% var p = typeof page !== 'undefined' ? page : ''; %>
+  <% if (typeof theme !== 'undefined' && theme === 'oudnieuw') { %>
+  <div class="newyear-sky" aria-hidden="true">
+    <span class="newyear-firework newyear-firework-one"></span>
+    <span class="newyear-firework newyear-firework-two"></span>
+    <span class="newyear-firework newyear-firework-three"></span>
+  </div>
+  <% } %>
   <header class="topbar" id="topbar">
     <button class="topbar-menu-btn" id="mobileMenuBtn" aria-label="Menu openen">&#9776;</button>
     <div class="topbar-brand">
-      <img class="topbar-logo" src="/icons/logo.png" alt="MindGit">
+      <% if (typeof theme !== 'undefined' && theme === 'oudnieuw') { %><span class="newyear-logo newyear-logo-mobile"><img class="topbar-logo" src="/icons/logo.png" alt="MindGit"></span><% } else { %><img class="topbar-logo" src="/icons/logo.png" alt="MindGit"><% } %>
       <span>MindGit</span>
     </div>
     <% if (typeof user !== 'undefined' && user) { %>
@@ -40,7 +47,7 @@
   <div class="app-layout">
     <aside class="sidebar" id="sidebar">
       <div class="sidebar-logo">
-        <img class="logo-icon" src="/icons/logo.png" alt="MindGit logo">
+        <% if (typeof theme !== 'undefined' && theme === 'oudnieuw') { %><span class="newyear-logo"><img class="logo-icon" src="/icons/logo.png" alt="MindGit logo"></span><% } else { %><img class="logo-icon" src="/icons/logo.png" alt="MindGit logo"><% } %>
         <div>
           <div class="logo-text">MindGit</div>
           <div class="logo-sub">Repository Manager</div>
@@ -144,6 +151,16 @@
         <button onclick="installPWA()" class="btn btn-primary btn-sm"><%= t('pwa.install') %></button>
         <button onclick="dismissPWA()" class="btn btn-secondary btn-sm">&times;</button>
       </div>
+      <% if (typeof theme !== 'undefined' && theme === 'oudnieuw' && p === 'dashboard') { %>
+      <section class="newyear-hero">
+        <div class="newyear-hero-copy">
+          <div class="newyear-eyebrow">✦ &nbsp; <%= t('newyear.eyebrow') %></div>
+          <h2><%= t('newyear.title') %></h2>
+          <p><%= t('newyear.subtitle') %></p>
+        </div>
+        <div class="newyear-hero-art" aria-hidden="true"></div>
+      </section>
+      <% } %>
 <script>
 window.I18N = <%- JSON.stringify(typeof i18nClient !== 'undefined' ? i18nClient : {}) %>;
 

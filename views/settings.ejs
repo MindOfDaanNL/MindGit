@@ -51,7 +51,7 @@
         <label for="theme"><%= t('theme.label') %></label>
         <select id="theme" name="theme">
           <% (availableThemes || []).forEach(function(theme) { %>
-            <option value="<%= theme %>" <%= currentTheme === theme ? 'selected' : '' %>><%= theme === 'kerst' ? 'Kerst' : theme.charAt(0).toUpperCase() + theme.slice(1) %></option>
+            <option value="<%= theme %>" <%= currentTheme === theme ? 'selected' : '' %>><%= theme === 'oudnieuw' ? t('theme.newYear') : theme === 'kerst' ? 'Kerst' : theme.charAt(0).toUpperCase() + theme.slice(1) %></option>
           <% }); %>
         </select>
         <div class="theme-preview" id="themePreview">
@@ -195,6 +195,9 @@ function updateThemePreview() {
   if (selected === 'kerst') {
     themePreviewTitle.textContent = 'Kerst';
     themePreviewText.textContent = 'Warme rode, groene en gouden accenten';
+  } else if (selected === 'oudnieuw') {
+    themePreviewTitle.textContent = <%- JSON.stringify(t('theme.newYear')).replace(/</g, '\\u003c') %>;
+    themePreviewText.textContent = <%- JSON.stringify(t('theme.newYearPreview')).replace(/</g, '\\u003c') %>;
   } else if (selected === 'dark') {
     themePreviewTitle.textContent = 'Dark';
     themePreviewText.textContent = 'Donker en rustig, met paarse accenten';

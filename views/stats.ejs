@@ -154,10 +154,13 @@
 <script src="/vendor/chart.umd.min.js"></script>
 <script>
 function initCharts() {
-  var darkText = '#a0a0b0';
-  var darkGrid = 'rgba(255,255,255,0.06)';
-  var accent = '#8b7cff';
-  var colors = ['#8b7cff', '#22e48a', '#ffd166', '#ff9f43', '#39d7ff', '#ff5f6d', '#ce93d8', '#4caf50'];
+  var isNewYear = document.body.classList.contains('theme-oudnieuw');
+  var darkText = isNewYear ? '#b5cdd9' : '#a0a0b0';
+  var darkGrid = isNewYear ? 'rgba(174,218,234,0.10)' : 'rgba(255,255,255,0.06)';
+  var accent = isNewYear ? '#f5cd7a' : '#8b7cff';
+  var colors = isNewYear
+    ? ['#f5cd7a', '#92e3f4', '#83e2b2', '#ffbc82', '#c8b7ef', '#ff9fab', '#d7eaf0', '#70b7d0', '#e5bd75', '#a8d7dc']
+    : ['#8b7cff', '#22e48a', '#ffd166', '#ff9f43', '#39d7ff', '#ff5f6d', '#ce93d8', '#4caf50'];
 
   // Week chart
   var weekCtx = document.getElementById('weekChart');
@@ -223,7 +226,7 @@ function initCharts() {
         datasets: [{
           label: '<%= t("stats.commits") %>',
           data: <%- repoValues %>,
-          backgroundColor: [
+          backgroundColor: isNewYear ? colors : [
             '#8b7cff', '#22e48a', '#ffd166', '#ff9f43',
             '#39d7ff', '#ff5f6d', '#ce93d8', '#4caf50',
             '#ff9800', '#a195ff',

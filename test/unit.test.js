@@ -3,6 +3,46 @@
 const { test } = require('node:test');
 const assert = require('node:assert');
 
+// --- themes ---------------------------------------------------------------
+const { THEMES, getThemeCss, getUserTheme, setUserTheme } = require('../lib/theme');
+
+test('theme: Oud & Nieuw is selectable, persists and respects reduced motion', async () => {
+  assert.ok(THEMES.includes('oudnieuw'));
+  let stored = 'glacier';
+  const pool = { query: async (sql, args) => {
+    if (sql.startsWith('UPDATE')) { stored = args[0]; return { affectedRows: 1 }; }
+    return [{ theme: stored }];
+  } };
+  assert.strictEqual(await setUserTheme(pool, 'newyear-test', 'oudnieuw'), 'oudnieuw');
+  assert.strictEqual(await getUserTheme(pool, 'newyear-test'), 'oudnieuw');
+  const css = getThemeCss('oudnieuw');
+  assert.match(css, /body\.theme-oudnieuw/);
+  assert.match(css, /newyear-firework/);
+  assert.match(css, /prefers-reduced-motion: no-preference/);
+  assert.doesNotMatch(getThemeCss('glacier'), /newyear-firework/);
+});
+
+test('theme: Oud & Nieuw decoration is isolated to the selected dashboard theme', async () => {
+  const ejs = require('ejs');
+  const path = require('path');
+  const { makeT } = require('../lib/i18n');
+  const header = path.join(__dirname, '../views/partials/header.ejs');
+  const render = (theme, page) => ejs.renderFile(header, {
+    theme, themeCss: getThemeCss(theme), page, t: makeT('nl'), lang: 'nl',
+    user: { username: 'test', role: 'user' }, messages: {}, i18nClient: {},
+  });
+  const festive = await render('oudnieuw', 'dashboard');
+  assert.match(festive, /class="newyear-sky" aria-hidden="true"/);
+  assert.match(festive, /class="newyear-logo"/);
+  assert.match(festive, /class="newyear-hero"/);
+  assert.match(festive, /content: '✦'/);
+  const settings = await render('oudnieuw', 'settings');
+  assert.doesNotMatch(settings, /<section class="newyear-hero">/);
+  const normal = await render('glacier', 'dashboard');
+  assert.doesNotMatch(normal, /class="newyear-sky"/);
+  assert.doesNotMatch(normal, /class="newyear-logo"/);
+});
+
 // --- crypto ---------------------------------------------------------------
 process.env.TOKEN_ENCRYPTION_KEY = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'; // 32-byte hex key
 const { encrypt, decrypt, isEncrypted, getKey } = require('../lib/crypto');
