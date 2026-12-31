@@ -3138,3 +3138,9 @@ body {
   .dashboard-actions form { flex-direction: column; }
   .dashboard-actions .btn { width: 100%; }
 }
+.projecten-switch { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.projecten-switch input { appearance: none; width: 42px; height: 24px; border-radius: 12px; background: var(--border); position: relative; cursor: pointer; flex: none; }
+.projecten-switch input::after { content: ''; position: absolute; width: 18px; height: 18px; top: 3px; left: 3px; border-radius: 50%; background: white; transition: transform .15s; }
+.projecten-switch input:checked { background: var(--accent); }
+.projecten-switch input:checked::after { transform: translateX(18px); }
+.projecten-switch input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }

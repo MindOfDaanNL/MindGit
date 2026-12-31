@@ -659,7 +659,8 @@ async function runStartupPreflight() {
     }
 
     trackInterval(() => {
-      processQueue().catch(e => console.error('[SYNC QUEUE] Error:', e));
+      processQueue().then(() => require('./lib/projecten-registration').processNodeRegistrations(pool))
+        .catch(e => console.error('[SYNC QUEUE] Error:', e));
     }, 5000);
 
     try {

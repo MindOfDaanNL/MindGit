@@ -13,12 +13,15 @@ cp .env.example .env
 | Variable | Default | Example | Description |
 | --- | --- | --- | --- |
 | `DB_HOST` | `localhost` | `localhost` | Database host |
+| `DB_PORT` | `3306` | `3306` | Database port |
 | `DB_USER` | `github` | `mindgit` | Database user |
 | `DB_PASSWORD` | *(empty)* | `a3b2...` | Database password |
 | `DB_NAME` | `github` | `github` | Database name |
 | `DB_CONNECTION_LIMIT` | `10` | `10` | MariaDB pool size |
 
 > Use UTF8MB4 — `schema.sql` already sets it. Don't downgrade to utf8 or emojis in commit messages will fail.
+
+For `PROJECTEN_CLI_PATH` and the optional Projecten CLI integration, see [Projecten CLI integration](./PROJECTEN_INTEGRATION.md).
 
 ### Sessions
 

@@ -9,6 +9,16 @@
 </div>
 
 <div class="form-container settings-layout">
+  <div class="form-card">
+    <h2>Projecten CLI</h2>
+    <p class="subtitle"><%= lang === 'en' ? 'Register new repositories in the root user project list on the main server.' : 'Registreer nieuwe repositories in de projectenlijst van root op de hoofdserver.' %></p>
+    <form method="POST" action="/repos/settings/projecten">
+      <input type="hidden" name="_csrf" value="<%= typeof csrfToken !== 'undefined' ? csrfToken : '' %>">
+      <label class="projecten-switch"><input type="checkbox" role="switch" name="enabled" <%= projectenEnabled ? 'checked' : '' %>><span><%= lang === 'en' ? 'Enable integration' : 'Integratie inschakelen' %></span></label>
+      <p class="help-text"><%= lang === 'en' ? 'MindGit must run as root and have access to Projecten CLI.' : 'MindGit moet als root draaien en toegang hebben tot Projecten CLI.' %></p>
+      <div class="form-actions"><button type="submit" class="btn btn-primary"><%= t('button.save') %></button></div>
+    </form>
+  </div>
   <!-- Taalselectie -->
   <div class="form-card">
     <h2><%= t('language.sectionTitle') %></h2>

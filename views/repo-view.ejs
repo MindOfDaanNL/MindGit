@@ -255,6 +255,12 @@
 
 <div class="section">
   <div class="section-title"><%= t('repoView.syncLogs') %></div>
+  <% if (repoIsLocal) { %>
+  <form method="POST" action="/repos/projecten/<%= repo.id %>/retry" style="margin-bottom:10px;">
+    <%- (typeof csrfInput !== 'undefined' ? csrfInput : '') %>
+    <button class="btn btn-secondary btn-sm" type="submit"><%= lang === 'en' ? 'Retry Projecten CLI registration on server' : 'Projecten CLI-registratie op server opnieuw proberen' %></button>
+  </form>
+  <% } %>
   <div class="console" id="syncLogsContainer" style="max-height:300px;">
     <% if (logs.length === 0) { %>
       <span class="muted"><%= t('repoView.noSyncLogs') %></span>

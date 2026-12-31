@@ -35,7 +35,10 @@ const {
   setDefaultAccount,
   getRepoToken,
   detectAccountForRemote,
+  getGlobalSetting,
+  setGlobalSetting,
 } = require('../lib/settings');
+const { registerLocalProject, scheduleNodeRegistration } = require('../lib/projecten-registration');
 const { langList, isSupportedLang, DEFAULT_LANG } = require('../lib/i18n');
 const { sendNotification } = require('../lib/notify');
 const { apiRequest } = require('../lib/github-api');
@@ -249,10 +252,13 @@ router.post('/create', async (req, res) => {
     const branch = await getBranchAsync(absolutePath);
     await gitAsync(['push', '-u', 'origin', branch], absolutePath, GIT_LONG_TIMEOUT, { token });
 
-    await pool.query(
+    const repoInsert = await pool.query(
       'INSERT INTO repos (user_id, account_id, name, path, remote, group_name) VALUES (?, ?, ?, ?, ?, ?)',
       [req.session.user.id, account_id_for_repo, repoName, absolutePath, `${githubUser}/${repoName}`, groupName || '']
     );
+
+    const registration = await registerLocalProject(pool, { id: repoInsert.insertId, name: repoName, path: absolutePath, group_name: groupName });
+    if (registration.status === 'failed') req.flash('error', `Repository aangemaakt; Projecten CLI: ${registration.error}`);
 
     req.flash('success', `Repository "${repoName}" aangemaakt en gesynct!`);
     res.redirect('/repos');
@@ -402,7 +408,8 @@ router.post('/add', async (req, res) => {
         await assignRepoToNode(pool, targetNode.id, repoId, 'bidirectional', false, absolutePath);
         // Alleen syncen als er een remote is; anders zou de agent een ongeldige
         // remote-URL zetten. Zonder remote blijft het een lokale node-repo.
-        if (remoteShort) await scheduleSyncForNodeRepo(targetNode.id, repoId, 'sync');
+        const taskId = remoteShort ? await scheduleSyncForNodeRepo(targetNode.id, repoId, 'sync') : null;
+        await scheduleNodeRegistration(pool, targetNode.id, repoId, taskId);
       }
       req.flash('success', `Repository "${name}" toegevoegd op agent "${targetNode.name}".`);
       return res.redirect('/repos');
@@ -419,6 +426,10 @@ router.post('/add', async (req, res) => {
       'INSERT INTO repos (user_id, account_id, name, path, remote, group_name) VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE name=VALUES(name), remote=VALUES(remote), group_name=VALUES(group_name), account_id=VALUES(account_id)',
       [req.session.user.id, account_id_for_repo, name, absolutePath, remoteShort, groupName || '']
     );
+
+    const [savedRepo] = await pool.query('SELECT id FROM repos WHERE user_id = ? AND path = ?', [req.session.user.id, absolutePath]);
+    const registration = await registerLocalProject(pool, { id: savedRepo.id, name, path: absolutePath, group_name: groupName });
+    if (registration.status === 'failed') req.flash('error', `Repository toegevoegd; Projecten CLI: ${registration.error}`);
 
     req.flash('success', `Repository "${name}" toegevoegd!`);
     res.redirect('/repos');
@@ -703,6 +714,7 @@ router.get('/view/:id', async (req, res) => {
       nodeTask,
       nodeAssignment,
       showConflict,
+      repoIsLocal: isRepoLocal(repo),
       lang: req.session.user && req.session.user.language ? req.session.user.language : DEFAULT_LANG,
     });
   } catch (err) {
@@ -847,8 +859,24 @@ router.get('/settings', async (req, res) => {
     langList,
     currentLang,
     currentTheme,
+    projectenEnabled: await getGlobalSetting(pool, 'PROJECTEN_ENABLED') === '1',
     availableThemes: THEMES,
   });
+});
+
+router.post('/settings/projecten', requireAdmin, async (req, res) => {
+  await setGlobalSetting(pool, 'PROJECTEN_ENABLED', req.body.enabled === 'on' ? '1' : '0');
+  req.flash('success', 'Projecten CLI-instelling voor de hoofdserver opgeslagen.');
+  res.redirect('/repos/settings');
+});
+
+router.post('/projecten/:id/retry', async (req, res) => {
+  const [repo] = await pool.query('SELECT * FROM repos WHERE id = ? AND user_id = ?', [req.params.id, req.session.user.id]);
+  if (!repo || !isRepoLocal(repo)) return res.status(404).send('Lokale repository niet gevonden.');
+  const result = await registerLocalProject(pool, repo);
+  req.flash(result.status === 'failed' || result.status === 'disabled' ? 'error' : 'success',
+    result.status === 'failed' ? `Projecten CLI: ${result.error}` : result.status === 'disabled' ? 'Projecten CLI is uitgeschakeld.' : `Projecten CLI: ${result.status}`);
+  res.redirect(`/repos/view/${repo.id}`);
 });
 
 router.post('/accounts/add', requireAdmin, async (req, res) => {
@@ -1375,15 +1403,39 @@ router.post('/nodes/add', requireAdmin, async (req, res) => {
 
 router.post('/nodes/:id/edit', requireAdmin, async (req, res) => {
   const { name, platform, defaultPath } = req.body;
+  const projectenUser = String(req.body.projectenUser || '').trim();
+  if ((req.body.projectenEnabled === 'on' && !projectenUser) || projectenUser.length > 100 || /\p{Cc}/u.test(projectenUser)) {
+    req.flash('error', 'Vul een geldige systeemgebruiker voor Projecten CLI in.');
+    return res.redirect('/repos/nodes');
+  }
   try {
     await updateNode(pool, req.params.id, req.session.user.id, {
       name,
       platform,
       default_path: (defaultPath || '').trim() || null,
+      projecten_enabled: req.body.projectenEnabled === 'on' ? 1 : 0,
+      projecten_user: projectenUser,
     });
     req.flash('success', 'Node bijgewerkt.');
   } catch (err) {
     req.flash('error', 'Node bijwerken mislukt: ' + (err.message || 'onbekend'));
+  }
+  res.redirect('/repos/nodes');
+});
+
+router.post('/nodes/:id/projecten/:repoId/retry', requireAdmin, async (req, res) => {
+  const [record] = await pool.query(`SELECT pr.status, pr.depends_on_task_id, q.status AS dependency_status, n.projecten_enabled FROM node_project_registrations pr
+    JOIN nodes n ON n.id = pr.node_id JOIN repos r ON r.id = pr.repo_id
+    LEFT JOIN node_sync_queue q ON q.id = pr.depends_on_task_id
+    WHERE pr.node_id = ? AND pr.repo_id = ? AND n.user_id = ? AND r.user_id = ?`,
+  [req.params.id, req.params.repoId, req.session.user.id, req.session.user.id]);
+  if (!record || !record.projecten_enabled || !['failed', 'skipped'].includes(record.status)) {
+    req.flash('error', 'Registratie kan niet opnieuw worden gestart.');
+  } else if (record.depends_on_task_id && record.dependency_status !== 'done') {
+    req.flash('error', 'De repositorytaak is niet geslaagd; herstel eerst de Git-taak.');
+  } else {
+    await pool.query("UPDATE node_project_registrations SET status = 'pending', error = NULL, depends_on_task_id = NULL WHERE node_id = ? AND repo_id = ? AND status IN ('failed','skipped')", [req.params.id, req.params.repoId]);
+    req.flash('success', 'Projecten CLI-registratie opnieuw ingepland.');
   }
   res.redirect('/repos/nodes');
 });

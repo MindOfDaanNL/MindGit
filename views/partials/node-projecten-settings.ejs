@@ -1,0 +1,6 @@
+<div class="form-group">
+  <label class="projecten-switch"><input type="checkbox" role="switch" name="projectenEnabled" <%= node.projecten_enabled ? 'checked' : '' %>><span>Projecten CLI</span></label>
+  <label><%= lang === 'en' ? 'System user' : 'Systeemgebruiker' %></label>
+  <input type="text" name="projectenUser" maxlength="100" value="<%= node.projecten_user || '' %>" placeholder="root">
+  <span class="help-text"><%= lang === 'en' ? 'The agent must run as this user and have access to Projecten CLI.' : 'De agent moet als deze gebruiker draaien en toegang hebben tot Projecten CLI.' %></span>
+</div>

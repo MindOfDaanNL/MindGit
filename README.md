@@ -39,7 +39,8 @@
   <a href="./Docs/MULTI_ACCOUNT.md">Multi-Account</a> ·
   <a href="./Docs/API.md">API</a> ·
   <a href="./Docs/SECURITY.md">Security</a> ·
-  <a href="./Docs/FILE_WORKSPACE.md">File workspace</a> ·
+   <a href="./Docs/FILE_WORKSPACE.md">File workspace</a> ·
+   <a href="./Docs/PROJECTEN_INTEGRATION.md">Projecten CLI</a> ·
   <a href="./Docs/CLI.md">CLI</a> ·
   <a href="./Docs/ARCHITECTURE.md">Architecture</a> ·
   <a href="./Docs/NODES.md">Nodes</a> ·

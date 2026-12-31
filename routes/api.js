@@ -52,6 +52,8 @@ const { MessageType, createResolveConflictPayload } = require('../agent/lib/agen
 const { roleOf, requireAdmin } = require('../lib/rbac');
 const { audit } = require('../lib/audit');
 const { regenerateSession } = require('../lib/session');
+const { registerLocalProject } = require('../lib/projecten-registration');
+const { getGlobalSetting, setGlobalSetting } = require('../lib/settings');
 
 const router = express.Router();
 
@@ -311,7 +313,9 @@ router.post('/repos', isApiAuth, async (req, res) => {
       [req.sessionUser.id, account_id_for_repo, name, absolutePath, remoteShort, groupName || '']
     );
 
-    res.json(apiOk({ name, path: absolutePath, remote: remoteShort, group_name: groupName || '', account_id: account_id_for_repo }));
+    const [savedRepo] = await pool.query('SELECT id FROM repos WHERE user_id = ? AND path = ?', [req.sessionUser.id, absolutePath]);
+    const projecten = await registerLocalProject(pool, { id: savedRepo.id, name, path: absolutePath, group_name: groupName });
+    res.json(apiOk({ name, path: absolutePath, remote: remoteShort, group_name: groupName || '', account_id: account_id_for_repo, projecten }));
   } catch (err) {
     console.error('API add repo error:', err);
     res.status(500).json(apiErr('Kan repository niet toevoegen.', 'SERVER_ERROR'));
@@ -402,7 +406,9 @@ router.post('/repos/create', isApiAuth, async (req, res) => {
 
     const [repo] = await pool.query('SELECT * FROM repos WHERE user_id = ? AND remote = ?', [req.sessionUser.id, remoteShort]);
 
-    res.json(apiOk({ id: repo.id, name: repoName, path: absolutePath, remote: remoteShort, group_name: groupName || '', account_id: account_id_for_repo, html_url: created.html_url }));
+    const projecten = await registerLocalProject(pool, repo);
+
+    res.json(apiOk({ id: repo.id, name: repoName, path: absolutePath, remote: remoteShort, group_name: groupName || '', account_id: account_id_for_repo, html_url: created.html_url, projecten }));
   } catch (err) {
     console.error('API create repo error:', err);
     res.status(500).json(apiErr('Kan repository niet aanmaken op GitHub.', 'SERVER_ERROR'));
@@ -755,18 +761,37 @@ router.get('/nodes/:id', isApiAuth, async (req, res) => {
 });
 
 router.put('/nodes/:id', isApiAuth, requireAdmin, async (req, res) => {
-  const { name, platform, defaultPath } = req.body;
+  const { name, platform, defaultPath, projectenEnabled, projectenUser } = req.body;
   try {
+    const current = await getNode(pool, req.params.id, req.sessionUser.id);
+    if (!current) return res.status(404).json(apiErr('Node niet gevonden.', 'NOT_FOUND'));
+    if (projectenEnabled !== undefined && typeof projectenEnabled !== 'boolean') return res.status(400).json(apiErr('projectenEnabled moet boolean zijn.', 'INVALID_INPUT'));
+    if (projectenUser !== undefined && (typeof projectenUser !== 'string' || projectenUser.length > 100 || /\p{Cc}/u.test(projectenUser))) return res.status(400).json(apiErr('Ongeldige systeemgebruiker.', 'INVALID_INPUT'));
+    const user = projectenUser === undefined ? current.projecten_user : projectenUser.trim();
+    const enabled = projectenEnabled === undefined ? !!current.projecten_enabled : projectenEnabled;
+    if (enabled && !user) return res.status(400).json(apiErr('Systeemgebruiker is verplicht.', 'INVALID_INPUT'));
     const node = await updateNode(pool, req.params.id, req.sessionUser.id, {
       name,
       platform,
       default_path: defaultPath !== undefined ? (String(defaultPath).trim() || null) : undefined,
+      projecten_enabled: enabled ? 1 : 0,
+      projecten_user: user,
     });
     if (!node) return res.status(404).json(apiErr('Node niet gevonden.', 'NOT_FOUND'));
     res.json(apiOk(node));
   } catch (err) {
     res.status(500).json(apiErr('Node bijwerken mislukt.', 'SERVER_ERROR'));
   }
+});
+
+router.get('/settings/projecten', isApiAuth, requireAdmin, async (_req, res) => {
+  res.json(apiOk({ enabled: await getGlobalSetting(pool, 'PROJECTEN_ENABLED') === '1' }));
+});
+
+router.put('/settings/projecten', isApiAuth, requireAdmin, async (req, res) => {
+  if (typeof req.body.enabled !== 'boolean') return res.status(400).json(apiErr('enabled moet boolean zijn.', 'INVALID_INPUT'));
+  await setGlobalSetting(pool, 'PROJECTEN_ENABLED', req.body.enabled ? '1' : '0');
+  res.json(apiOk({ enabled: req.body.enabled }));
 });
 
 router.delete('/nodes/:id', isApiAuth, requireAdmin, async (req, res) => {

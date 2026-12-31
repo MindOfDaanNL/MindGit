@@ -187,6 +187,7 @@ class Agent {
         'secret_redaction',
         'retry',
         'file_workspace',
+        'projecten_registration',
       ],
     };
 
@@ -302,6 +303,7 @@ class Agent {
       case MessageType.CREATE_FILE:
       case MessageType.RENAME_FILE:
       case MessageType.DELETE_FILE:
+      case MessageType.REGISTER_PROJECT:
       case MessageType.SWITCH_BRANCH:
       case MessageType.RESOLVE_CONFLICT:
         await this.handleTask(type, payload || {}, correlationId);

@@ -144,6 +144,9 @@ CREATE TABLE IF NOT EXISTS nodes (
   name VARCHAR(100) NOT NULL,
   node_key_hash CHAR(64) NOT NULL UNIQUE,
   platform ENUM('windows','linux','macos','unknown') DEFAULT 'unknown',
+  default_path VARCHAR(500) DEFAULT NULL,
+  projecten_enabled TINYINT(1) NOT NULL DEFAULT 0,
+  projecten_user VARCHAR(100) NOT NULL DEFAULT '',
   git_version VARCHAR(50) DEFAULT '',
   capabilities JSON,
   last_seen TIMESTAMP NULL,
@@ -193,6 +196,19 @@ CREATE TABLE IF NOT EXISTS node_sync_queue (
   FOREIGN KEY (repo_id) REFERENCES repos(id) ON DELETE CASCADE,
   KEY idx_queue_node_status (node_id, status),
   KEY idx_queue_priority (priority, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Afzonderlijke registratie in Projecten CLI; nooit een Git-taak opnieuw uitvoeren.
+CREATE TABLE IF NOT EXISTS node_project_registrations (
+  node_id INT NOT NULL,
+  repo_id INT NOT NULL,
+  depends_on_task_id INT DEFAULT NULL,
+  status ENUM('pending','running','success','failed','skipped') NOT NULL DEFAULT 'pending',
+  error TEXT,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (node_id, repo_id),
+  FOREIGN KEY (node_id, repo_id) REFERENCES node_repos(node_id, repo_id) ON DELETE CASCADE,
+  FOREIGN KEY (depends_on_task_id) REFERENCES node_sync_queue(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Favorieten/tags per repository

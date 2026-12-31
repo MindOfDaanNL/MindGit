@@ -1,0 +1,17 @@
+<% if ((node.repos || []).some(function(r) { return r.project_registration_status; })) { %>
+<div style="margin-top:12px;">
+  <strong>Projecten CLI</strong>
+  <% node.repos.filter(function(r) { return r.project_registration_status; }).forEach(function(r) { %>
+    <div style="margin-top:8px;">
+      <%= r.name %>: <%= r.project_registration_status %>
+      <% if (r.project_registration_error) { %><span class="help-text"> — <%= r.project_registration_error %></span><% } %>
+      <% if (['failed', 'skipped'].includes(r.project_registration_status) && node.projecten_enabled) { %>
+        <form method="POST" action="/repos/nodes/<%= node.id %>/projecten/<%= r.repo_id %>/retry" style="display:inline;">
+          <%- (typeof csrfInput !== 'undefined' ? csrfInput : '') %>
+          <button type="submit" class="btn btn-secondary btn-sm"><%= lang === 'en' ? 'Retry registration' : 'Registratie opnieuw proberen' %></button>
+        </form>
+      <% } %>
+    </div>
+  <% }); %>
+</div>
+<% } %>

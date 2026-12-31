@@ -45,6 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Optional Projecten CLI registration for new and added repositories on the server and for agent create/clone flows, with per-node users and separate registration status.
 - Repository file workspace with a lazy file tree, self-hosted CodeMirror editor, text file create/rename/delete, atomic saves and stale-write checks.
 - File workspace support for online agent repositories over additive protocol v1.0 messages.
 

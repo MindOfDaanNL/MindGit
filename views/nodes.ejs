@@ -134,12 +134,14 @@
                 <span class="help-text"><%= t('nodes.defaultPathHint') || 'De folder-browser op de "Nieuwe repo"-pagina start hier en mag alleen hieronder navigeren.' %></span>
               </div>
             </div>
+            <%- include('partials/node-projecten-settings', { node: node }) %>
             <div class="form-actions">
               <button type="submit" class="btn btn-primary"><%= t('button.save') %></button>
               <button type="button" class="btn btn-secondary" onclick="toggleEditNode(<%= node.id %>)"><%= t('button.cancel') %></button>
             </div>
           </form>
         </div>
+        <%- include('partials/node-projecten-status', { node: node }) %>
       </div>
       <% }); %>
       </div>
@@ -200,12 +202,14 @@
                 <span class="help-text"><%= t('nodes.defaultPathHint') || 'De folder-browser op de "Nieuwe repo"-pagina start hier en mag alleen hieronder navigeren.' %></span>
               </div>
             </div>
+            <%- include('partials/node-projecten-settings', { node: node }) %>
             <div class="form-actions">
               <button type="submit" class="btn btn-primary"><%= t('button.save') %></button>
               <button type="button" class="btn btn-secondary" onclick="toggleEditNode(<%= node.id %>)"><%= t('button.cancel') %></button>
             </div>
           </form>
         </div>
+        <%- include('partials/node-projecten-status', { node: node }) %>
       </div>
       <% }); %>
       </div>

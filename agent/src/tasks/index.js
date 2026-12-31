@@ -12,6 +12,7 @@ const { executeDiffTask } = require('./diff');
 const { executeSwitchBranchTask } = require('./switch-branch');
 const { executeResolveConflictTask } = require('./resolve-conflict');
 const { executeBrowseTask } = require('./browse');
+const { executeRegisterProject } = require('./projecten');
 const {
   executeListFilesTask,
   executeReadFileTask,
@@ -45,6 +46,7 @@ const TASK_HANDLERS = {
   [MessageType.SWITCH_BRANCH]: executeSwitchBranchTask,
   [MessageType.RESOLVE_CONFLICT]: executeResolveConflictTask,
   [MessageType.BROWSE_DIR]: executeBrowseTask,
+  [MessageType.REGISTER_PROJECT]: executeRegisterProject,
   [MessageType.GET_CHANGES]: executeGetChangesTask,
   [MessageType.STAGE_FILES]: executeStageTask,
   [MessageType.UNSTAGE_FILES]: executeUnstageTask,

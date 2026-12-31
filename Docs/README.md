@@ -14,6 +14,7 @@ Welcome to the MindGit documentation hub. The docs are split into focused files 
 | [**CLI.md**](./CLI.md) | The `node github.js` standalone TUI menu and its options | want to sync from the shell without a browser |
 | [**ARCHITECTURE.md**](./ARCHITECTURE.md) | Internal layering, request lifecycles, DB schema, Socket.IO events | are contributing or debugging internals |
 | [**FILE_WORKSPACE.md**](./FILE_WORKSPACE.md) | Repository-scoped file browsing and editing, safety limits, agent support | want to edit repository files from the dashboard |
+| [**PROJECTEN_INTEGRATION.md**](./PROJECTEN_INTEGRATION.md) | Projecten CLI integration, users, permissions and node setup | want to open MindGit repositories from Projecten CLI |
 | [**NODES.md**](./nodes.md) | Manage repos on other machines via agents (clone/create/sync over WebSocket) | want to sync/clone repos to a Windows PC, laptop or remote server |
 | [**TROUBLESHOOTING.md**](./TROUBLESHOOTING.md) | Common issues grouped by area with concrete fixes | something isn't working |
 | [**CONTRIBUTING.md**](./CONTRIBUTING.md) | Code style, security rules, commit conventions, PR flow | want to submit a PR |

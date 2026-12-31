@@ -39,6 +39,7 @@ const MessageType = {
   CREATE_FILE: 'create_file',
   RENAME_FILE: 'rename_file',
   DELETE_FILE: 'delete_file',
+  REGISTER_PROJECT: 'register_project',
   CANCEL_TASK: 'cancel_task',
   SHUTDOWN: 'shutdown',
 
