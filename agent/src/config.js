@@ -94,6 +94,9 @@ const schema = z.object({
   updatePath: z.string().trim().optional().default(''),
   updateInterval: int(3600000, { min: 60000 }),
   updateVerify: bool(true),
+  // Publieke Ed25519-key (SPKI DER, base64) voor manifest-verificatie.
+  // Leeg = de in de code ingebouwde productiesleutel (src/update/signing.js).
+  updateSigningPubkey: z.string().trim().optional().default(''),
 
   // Alleen voor ontwikkeling of een vertrouwd lokaal netwerk. Zonder deze
   // vlag weigert de agent een onversleutelde ws://-verbinding, omdat de
@@ -124,6 +127,7 @@ function normalizeRawEnv(env) {
     updatePath: env.UPDATE_PATH,
     updateInterval: env.UPDATE_INTERVAL,
     updateVerify: env.UPDATE_VERIFY,
+    updateSigningPubkey: env.UPDATE_SIGNING_PUBKEY,
     allowInsecureWs: env.ALLOW_INSECURE_WS,
   };
 }

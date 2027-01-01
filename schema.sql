@@ -234,6 +234,18 @@ CREATE TABLE IF NOT EXISTS saved_filters (
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Webhook-notificaties (Discord e.d.): meerdere webhooks, elk met eigen
+-- event-subscriptie. URL's versleuteld (AES-256-GCM via lib/crypto).
+CREATE TABLE IF NOT EXISTS notification_webhooks (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  label VARCHAR(100) NOT NULL,
+  url_encrypted TEXT NOT NULL,
+  events JSON NOT NULL,
+  active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Web-push subscriptions (per browser/apparaat)
 CREATE TABLE IF NOT EXISTS push_subscriptions (
   endpoint_hash CHAR(64) NOT NULL PRIMARY KEY,

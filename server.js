@@ -24,10 +24,11 @@ const { seedSettingsFromEnv } = require('./lib/seed');
 const { getUserGitHub, getRepoToken } = require('./lib/settings');
 const MariaSessionStore = require('./lib/sessionStore');
 const { DEFAULT_LANG, makeT, clientStrings, isSupportedLang } = require('./lib/i18n');
-const { logSync, ensureApiTokenTable, cleanupApiTokens, cleanupOldSyncLogs } = require('./lib/db-helpers');
+const { logSync, ensureApiTokenTable, ensureNotificationWebhookTable, cleanupApiTokens, cleanupOldSyncLogs } = require('./lib/db-helpers');
 const { AUTO_SYNC_INTERVAL, NODE_STALE_AFTER_MS, NODE_SWEEP_INTERVAL_MS } = require('./lib/constants');
 const { setSocketIO, setupAgentWebSocket, processQueue, triggerAutoSync } = require('./lib/sync-orchestrator');
 const { resetAllNodesOffline, sweepStaleNodes } = require('./lib/node');
+const { sendNodeStatusNotification } = require('./lib/notify');
 const { getUserTheme, setUserTheme, getThemeCss, THEMES, getGlobalChristmasStatus, setGlobalChristmasStatus } = require('./lib/theme');
 const { requireAdmin, loadSessionRole } = require('./lib/rbac');
 const { audit, listAudit } = require('./lib/audit');
@@ -478,6 +479,7 @@ app.use('/repos', isAuth, repoToolsRoutes);
 app.use('/repos', isAuth, fileEditorRoutes);
 app.use('/repos', isAuth, githubRoutes);
 app.use('/repos', isAuth, backupRoutes);
+app.use('/repos', isAuth, require('./routes/profile'));
 
 app.get('/', isAuth, (req, res) => res.redirect('/repos'));
 app.get('/dashboard', isAuth, (req, res) => res.redirect('/repos'));
@@ -726,6 +728,8 @@ async function runStartupPreflight() {
     await cleanupApiTokens();
     trackInterval(() => cleanupApiTokens().catch((e) => console.error('[CLEANUP] API-tokens:', e.message)), 6 * 60 * 60 * 1000);
 
+    await ensureNotificationWebhookTable();
+
     await cleanupOldSyncLogs();
     trackInterval(() => cleanupOldSyncLogs().catch((e) => console.error('[CLEANUP] sync_logs:', e.message)), 24 * 60 * 60 * 1000);
 
@@ -761,8 +765,13 @@ async function runStartupPreflight() {
 
     trackInterval(() => {
       sweepStaleNodes(pool, Math.ceil(NODE_STALE_AFTER_MS / 1000))
-        .then((n) => {
-          if (n > 0) console.log(`[NODES] ${n} node(s) offline gezet wegens verouderde heartbeat`);
+        .then((result) => {
+          const count = result && typeof result.count === 'number' ? result.count : Number(result) || 0;
+          const nodes = (result && result.nodes) || [];
+          if (count > 0) console.log(`[NODES] ${count} node(s) offline gezet wegens verouderde heartbeat`);
+          for (const node of nodes) {
+            sendNodeStatusNotification(pool, 'node_offline', node.name).catch(() => {});
+          }
         })
         .catch((e) => console.error('[NODES] Sweep mislukt:', e.message));
     }, NODE_SWEEP_INTERVAL_MS);

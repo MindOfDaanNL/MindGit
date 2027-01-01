@@ -125,7 +125,8 @@
             <div class="user-role"><%= t('user.role') %></div>
           </div>
         </div>
-        <a href="/logout" class="btn-logout">&#10149; <%= t('user.logout') %></a>
+        <a href="/repos/profile" class="btn-logout" style="margin-bottom: 6px;">&#9881; <%= t('user.profile') %></a>
+        <a href="/logout?token=<%= typeof csrfToken !== 'undefined' ? csrfToken : '' %>" class="btn-logout">&#10149; <%= t('user.logout') %></a>
       </div>
     </aside>
     <main class="main-content">

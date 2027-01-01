@@ -441,3 +441,55 @@ test.after(async () => {
     // Pool sluiting is optioneel in de test-opruiming.
   }
 });
+
+// --- sync-lock (per-repo sync-mutex) --------------------------------------
+const syncLock = require('../lib/sync-lock');
+
+test('sync-lock: tweede aanroep met dezelfde key krijgt de busy-sentinel', async () => {
+  syncLock.__clear();
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const first = syncLock.runExclusive('repo-a', async () => { await gate; return 'first'; });
+  await new Promise((resolve) => setImmediate(resolve)); // laat de eerste lock zijn greep
+  const second = await syncLock.runExclusive('repo-a', async () => 'second', 'BUSY');
+  assert.equal(second, 'BUSY');
+  release();
+  assert.equal(await first, 'first');
+  // Na release is de key weer vrij.
+  assert.equal(await syncLock.runExclusive('repo-a', async () => 'third'), 'third');
+  syncLock.__clear();
+});
+
+test('sync-lock: verschillende keys draaien parallel', async () => {
+  syncLock.__clear();
+  const order = [];
+  await Promise.all([
+    syncLock.runExclusive('key-a', async () => {
+      order.push('a-start');
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      order.push('a-end');
+    }),
+    syncLock.runExclusive('key-b', async () => {
+      order.push('b-start');
+      order.push('b-end');
+    }),
+  ]);
+  assert.deepEqual(order, ['a-start', 'b-start', 'b-end', 'a-end']);
+  syncLock.__clear();
+});
+
+test('sync-lock: lege key is altijd bezet (fail-safe)', async () => {
+  syncLock.__clear();
+  const result = await syncLock.runExclusive('', async () => 'nope', 'BUSY');
+  assert.equal(result, 'BUSY');
+});
+
+test('sync-lock: lock wordt vrijgegeven ook bij een fouende fn', async () => {
+  syncLock.__clear();
+  await assert.rejects(
+    syncLock.runExclusive('key-x', async () => { throw new Error('boom'); }),
+    /boom/
+  );
+  assert.equal(await syncLock.runExclusive('key-x', async () => 'ok'), 'ok');
+  syncLock.__clear();
+});

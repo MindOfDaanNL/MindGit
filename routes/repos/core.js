@@ -509,8 +509,16 @@ router.post('/sync-all', syncLimiter, async (req, res) => {
           id: repo.id, name: repo.name, path: repo.path, remote: repo.remote, status: st, gitData: rd,
         });
       }
-      if (result.ok) { ok++; } else { fail++;
-        await sendNotification(pool, repo.name, result.reason || 'unknown', `Sync mislukt: ${result.reason || 'onbekend'}`, repo.user_id);
+      if (result.ok) {
+        ok++;
+        await sendNotification(pool, repo.name, 'success', `Synchronisatie geslaagd voor ${repo.name}`, repo.user_id, {
+          event: 'sync_success', remote: repo.remote,
+        });
+      } else {
+        fail++;
+        await sendNotification(pool, repo.name, result.reason || 'unknown', `Sync mislukt: ${result.reason || 'onbekend'}`, repo.user_id, {
+          event: 'sync_failed', remote: repo.remote, error: result.reason || 'onbekend',
+        });
       }
     }
 
@@ -554,9 +562,15 @@ router.post('/sync/:id', syncLimiter, async (req, res) => {
         id: repo.id, name: repo.name, path: repo.path, remote: repo.remote, status: st, gitData: rd,
       });
     }
-    if (!result.ok) {
+    if (result.ok) {
+      await sendNotification(pool, repo.name, 'success', `Synchronisatie geslaagd voor ${repo.name}`, repo.user_id, {
+        event: 'sync_success', remote: repo.remote,
+      });
+    } else {
       const reason = result.reason || 'unknown';
-      await sendNotification(pool, repo.name, reason, `Sync mislukt: ${reason}`, repo.user_id);
+      await sendNotification(pool, repo.name, reason, `Sync mislukt: ${reason}`, repo.user_id, {
+        event: 'sync_failed', remote: repo.remote, error: reason,
+      });
     }
     res.json(result);
   } catch (err) {

@@ -6,6 +6,7 @@ const pool = require('../db');
 const { DEFAULT_LANG, isSupportedLang } = require('../lib/i18n');
 const { audit } = require('../lib/audit');
 const { regenerateSession } = require('../lib/session');
+const { verifySessionToken } = require('../lib/csrf');
 
 const router = express.Router();
 const { version: appVersion } = require('../package.json');
@@ -68,6 +69,12 @@ router.post('/login', async (req, res) => {
 });
 
 router.get('/logout', async (req, res) => {
+  // Logout vergt een geldig CSRF-token in de query: voorkomt dat een
+  // derde-site de gebruiker kan uitloggen (CSRF-logout).
+  if (!verifySessionToken(req, req.query.token)) {
+    req.flash('error', 'Logout vereist een geldig verzoek. Gebruik de logout-knop in het dashboard.');
+    return res.redirect('/login');
+  }
   await audit(req, 'auth.logout', { details: {} });
   req.session.destroy(() => {
     res.clearCookie('connect.sid');

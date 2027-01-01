@@ -1,15 +1,15 @@
 {
   "name": "@mindgit/agent",
-  "version": "2.1.2",
-  "generatedAt": "2027-01-01T22:51:58.665Z",
+  "version": "2.1.3",
+  "generatedAt": "2027-01-01T23:24:09.628Z",
   "files": {
     "index.js": "0c38fc49a5dd6079461beafb07fae2636ac80c3934a9c9f7f56b8561479ebd29",
     "lib/agent-protocol.js": "41a97d070af330d972bc9ef0d54e52b1f70eada108eed80cf4e50a65f423d51c",
     "package-lock.json": "385553b9a9b24e205df324564943665482c4c1c567dd77df87b8f8f7767e3a15",
-    "package.json": "12959dda6a85b814ee4aa1718d90be8fa1ae43e9936931b10f711f11e2819915",
+    "package.json": "4c1cdbe502d01bb64a824fd6bcb83b2bad085b2a428e5cec56c489c803052de6",
     "src/agent.js": "3693646ddb4b6eabe122ef2f61285cc0ec56450d3097a3f40ad0e48a60552ea1",
     "src/cli.js": "4d342c9b9ad52fdcabaafcfc7e81bdd2cbbfe7df4bbe847b1283a50715fe4873",
-    "src/config.js": "974ef2b413c3a9eaf78077718f58d5393dc605f2245e9f37ecaae4f9b905bdc5",
+    "src/config.js": "d5fd20c718b396d1f27083e3816cf7d75776ba0ee515818a243c6425390f1cc3",
     "src/git/repo.js": "d08a185f19ad1ca8df5dd4ff03151f8e59982f560d5fdfa74750a706c805bdec",
     "src/git/runner.js": "044452c17d6dc3bef920c8644b939082017dd5d122dab752c4452f47dd268637",
     "src/logger.js": "916975376c9bac71bd5cab53176a8ecbd9030a2a96661de62313ac77d91cf84d",
@@ -28,7 +28,9 @@
     "src/tasks/status.js": "d1067f35456341d8fe71eee393e303f9870a0bf5fa3ec95d01670e3797ce3f52",
     "src/tasks/switch-branch.js": "05e49da57993df3c5d0e665abf15e52a528e12b2730668d8afa8287b6ff4e12c",
     "src/tasks/sync.js": "367f6f8b8e21d35f72e3b6160eaeb7d2bf9a23bea6bf854f2ace1685acb8d226",
-    "src/update/updater.js": "0c8adad583f8cc43b9f8a7fb9ae0e2ec79367d2a42fa56fe805c351cf9564b78",
+    "src/update/signing.js": "61aea1fd6d2f1de6ad4b3a704c7252e75af3ff73ac5c3defbd81d86b3062aceb",
+    "src/update/updater.js": "044494141b84f0f39fdd11eef93177dc2db0473b3c1b27719c84d2d71637eac5",
     "src/version.js": "4e91495acba325304ae48628c4377081d6cba358a960f5483fa7f97c6f1b2ad3"
-  }
+  },
+  "signature": "1zgAazCVBLeIzrW8WHDkrSV2SlYM/MTPb4n/qD1dZBzzxSzCawNUuXyoEeLIy9rSlJrp4c3EgsuozAfoHBncDA=="
 }

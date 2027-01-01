@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const { spawn } = require('child_process');
 
 const { AGENT_ROOT, getLocalVersion, isNewer, compareVersions } = require('../version');
+const { verifyManifestSignature, DEFAULT_SIGNING_PUBKEY } = require('./signing');
 
 // Bestanden die meegaan in een update als er geen manifest beschikbaar is.
 const FALLBACK_FILES = [
@@ -168,6 +169,17 @@ async function applyUpdate(config, logger, remoteVersion, branch, options = {}) 
     return { updated: false, changed: 0, failed: 1, error: 'Manifestversie komt niet overeen' };
   }
 
+  // Manifest-signature verifiëren vóórdat er één bestand wordt weggeschreven.
+  // Zonder geldige handtekening (of zonder pubkey) is er niets betrouwbaars te
+  // valideren: fail-closed.
+  if (manifest && config.updateVerify) {
+    const pubkey = config.updateSigningPubkey || DEFAULT_SIGNING_PUBKEY;
+    if (!verifyManifestSignature(manifest, pubkey)) {
+      logger.error('Update afgebroken: manifest-signature ontbreekt of is ongeldig.');
+      return { updated: false, changed: 0, failed: 1, error: 'Manifest-signature ongeldig' };
+    }
+  }
+
   const staged = [];
   let failed = 0;
 
@@ -295,4 +307,6 @@ module.exports = {
   applyUpdate,
   checkForUpdates,
   isNewer,
+  verifyManifestSignature,
+  DEFAULT_SIGNING_PUBKEY,
 };

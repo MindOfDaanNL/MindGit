@@ -50,9 +50,33 @@ Groot opruim- en verbetermoment na volledige codebase-analyse (zie
   gebruiken `mktemp` i.p.v. voorspelbare `/tmp`-paden; README-testaantal
   gecorrigeerd; update-manifest geregenereerd.
 
+### Features
+- **Profielpagina** `/repos/profile`: wachtwoord wijzigen via het dashboard
+  (was alleen mogelijk via de database), met audit-log.
+- **Token-valideratie** bij het toevoegen/bewerken van GitHub-accounts:
+  `GET /user` valideren; een ongeldig token (401/403) wordt geweigerd.
+- **Rate-limit-weergave** per GitHub-account op de accounts-pagina
+  (resterende API-aanvragen; het /rate_limit-einde telt niet mee).
+
+### Security (rond)
+- **Rate-limiter** op `/api/auth/login` (10/15min, alleen gefaalde pogingen).
+- **Logout CSRF-bewaakt**: `GET /logout` vergt nu een geldig CSRF-token.
+- **Backup-restore**: ook de gunzip-exitcode telt mee — geen gedeeltelijke
+  restore meer bij een afgebroken stream.
+- **Merge-conflictresolve**: `diff --name-only -z` + NUL-splitsing; werkt nu
+  ook voor bestandsnamen met spaties/quotes.
+- **Agent update-signing (v2.1.3)**: update-manifest is Ed25519-ondertekend;
+  de agent verifieert vóór toepassing (fail-closed). Zie Docs/SECURITY.md.
+
+### Robuustheid & onderhoud
+- **Sync-mutex** extract naar getest module `lib/sync-lock.js` (4 nieuwe tests).
+- **Node-queue parallel**: één trage agent blokkeert de andere nodes niet meer.
+- `lib/i18n.js` (1462reg) opgesplitst: dictionaries naar `lib/i18n/dict-{nl,en}.js`;
+  `lib/theme.js` (592reg): CSS naar `lib/theme-css.js`.
+
 ### Docs
 - `Docs/test.md` geschreven (was een stub), `Docs/nodes.md` dependency-lijst
-  gecorrigeerd.
+  gecorrigeerd, `Docs/SECURITY.md` agent-signing sectie toegevoegd.
 
 ## [1.3.3] — 2026-07-15
 

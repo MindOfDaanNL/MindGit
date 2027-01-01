@@ -66,6 +66,15 @@ const apiLimiter = require('express-rate-limit')({
   legacyHeaders: false,
 });
 
+// Strikte limiter voor API-login: alleen gefaalde pogingen tellen mee,
+// daarmee is brute-forcing geflatteerd zonder geldige sessies te blokkeren.
+const apiAuthLimiter = require('express-rate-limit')({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  skipSuccessfulRequests: true,
+  message: 'Te veel inlogpogingen, probeer later opnieuw.',
+});
+
 // Token-gebaseerde auth voor desktop/mobiel (geen CORS/SameSite issues).
 // Tokens worden gehashed (sha256) opgeslagen in de `api_tokens` tabel zodat
 // ze server-restarts overleven. Alleen de hash wordt opgeslagen, nooit het token zelf.
@@ -124,7 +133,7 @@ function serverRepoPath(username, repoName) {
 
 // --- Auth ---------------------------------------------------------------
 
-router.post('/auth/login', apiLimiter, async (req, res) => {
+router.post('/auth/login', apiAuthLimiter, apiLimiter, async (req, res) => {
   const { username, password } = req.body;
 
   if (!username || !password) {

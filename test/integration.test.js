@@ -11,7 +11,7 @@ process.env.NODE_ENV = 'test';
 process.env.SESSION_SECRET = 'integration-test-secret-at-least-32-characters';
 process.env.TOKEN_ENCRYPTION_KEY = '0123456789abcdef0123456789abcdef';
 
-const { verifyCsrf, enforceCsrf } = require('../lib/csrf');
+const { verifyCsrf, verifySessionToken, enforceCsrf } = require('../lib/csrf');
 const { roleOf, requireAdmin } = require('../lib/rbac');
 const { recoverStaleQueueTasks, completeQueueTask } = require('../lib/node');
 
@@ -60,6 +60,14 @@ test('auth/CSRF: valid session secret and CSRF verification protect mutations', 
     headers: {},
   };
   assert.equal(verifyCsrf(tokenReq), false);
+
+  // verifySessionToken: logout-bewaking (query-token tegen sessie-secret).
+  const sess = {};
+  csrf.csrfMiddleware()({ session: sess }, { locals: {} }, () => {});
+  assert.equal(verifySessionToken({ session: sess }, sess.csrfToken), true);
+  assert.equal(verifySessionToken({ session: sess }, 'verkeerd-token'), false);
+  assert.equal(verifySessionToken({ session: {} }, sess.csrfToken), false);
+  assert.equal(verifySessionToken({}, sess.csrfToken), false);
 
   const nextReq = { session: { csrfSecret: null }, body: {}, headers: {}, flash() {}, path: '/repos/test' };
   const res = mockResponse();

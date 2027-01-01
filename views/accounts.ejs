@@ -32,6 +32,12 @@
               <div class="account-user">
                 <span style="color:var(--cyan)">@<%= acc.github_user %></span>
                 <span class="account-token-hint">token: &#8226;&#8226;&#8226;&#8226;&#8226;&#8226;</span>
+                <% var rl = rateByAccount && rateByAccount.get(acc.id); %>
+                <% if (rl) { %>
+                  <span class="account-ratelimit" title="<%= t('accounts.rateLimitTitle') %>">
+                    <%= rl.remaining %>/<%= rl.limit %> <%= t('accounts.rateLimitUnit') %>
+                  </span>
+                <% } %>
               </div>
             </div>
             <div class="account-actions">

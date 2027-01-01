@@ -1356,6 +1356,40 @@ select:disabled { opacity: 0.5; cursor: not-allowed; }
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
 }
+/* Webhook-notificatie-beheer (settings > notificaties) */
+.webhook-list { display: grid; gap: 10px; margin-top: 14px; }
+.webhook-row {
+  padding: 14px 16px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm);
+}
+.webhook-row.webhook-inactive { opacity: 0.55; }
+.webhook-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.webhook-events { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.webhook-event-badge { font-size: 10.5px; }
+.webhook-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-start; }
+.webhook-actions details { width: 100%; }
+.webhook-actions summary { cursor: pointer; list-style: none; display: inline-block; }
+.webhook-edit-form {
+  margin-top: 10px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--bg-tertiary);
+}
+
+/* Rate-limit-badge op de accounts-pagina */
+.account-ratelimit {
+  margin-left: 10px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 11px;
+  color: var(--text-muted);
+  background: var(--glass-bg);
+  border: 1px solid var(--border);
+}
+
 /* Toetsenbord open op mobiel: JS verankert het overlay boven het toetsenbord
    (height + align-items inline); deze regels borgen het gedrag extra. */
 .sync-modal-overlay.sync-kb-open {

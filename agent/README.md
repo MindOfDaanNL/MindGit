@@ -25,7 +25,7 @@ uitgebreider, robuuster en beter te beheren.
 | CLI | alleen starten | `start`, `doctor`, `config`, `update`, `--version` |
 | Capabilities | geen | agent meldt versie/platform/features aan de coordinator |
 | Bestanden | geen | repo-bestanden browsen, tekst lezen/schrijven en mutaties veilig serialiseren |
-| Tests | geen | 54 tests (`node --test`), incl. end-to-end protocol-test |
+| Tests | geen | 64 tests (`node --test`), incl. end-to-end protocol-test |
 
 ---
 
@@ -272,7 +272,7 @@ repo** (`MindDev058/Mindgit-agent`).
 
 ```bash
 npm install
-npm test          # 54 tests, waaronder een end-to-end protocol-test
+npm test          # 64 tests, waaronder een end-to-end protocol-test
 npm run doctor
 ```
 

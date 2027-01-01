@@ -238,7 +238,9 @@ router.post('/bulk', async (req, res) => {
         else fail++;
         if (!result.ok) {
           const { sendNotification } = require('../lib/notify');
-          await sendNotification(pool, repo.name, result.reason || 'unknown', `Sync mislukt: ${result.reason || 'onbekend'}`, repo.user_id);
+          await sendNotification(pool, repo.name, result.reason || 'unknown', `Sync mislukt: ${result.reason || 'onbekend'}`, repo.user_id, {
+            event: 'sync_failed', remote: repo.remote, error: result.reason || 'onbekend', source: 'node',
+          });
         }
       }
       req.flash(fail ? 'error' : 'success', `Bulk sync klaar: ${ok} geslaagd, ${fail} mislukt.`);

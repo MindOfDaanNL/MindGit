@@ -237,6 +237,25 @@ Run through this when deploying MindGit:
 
 ---
 
+## Agent update-signing (v2.1.3+)
+
+Sinds agent 2.1.3 is het `update-manifest.json` **Ed25519-ondertekend**:
+
+- De release-machine (`/root/.mindgit-agent-signing/private.pem`, chmod 600,
+  nooit in git) signaat elk manifest via `npm run manifest`
+  (`scripts/generate-manifest.js` weigert te draaien zonder private key).
+- De agent verifieert de handtekening vóórdat er één bestand wordt weggeschreven
+  (`src/update/signing.js`); een ontbrekende/ongeldige handtekening blokkeert
+  de update (fail-closed zolang `UPDATE_VERIFY=true`, de default).
+- De publieke key zit ingebouwd in de agent; override alleen voor tests via
+  `UPDATE_SIGNING_PUBKEY`.
+- Key-rotatie: `scripts/generate-signing-key.js` (eenmalig; bestaande agents
+  updaten daarna niet meer — wees daar voorzichtig mee).
+
+Restrisico: de private key staat op dezelfde machine waar de release-repo staat;
+een aanval op die machine kan ook signing kompromitteren. Een aparte
+release-machine of HSM is het volgende stap.
+
 ## Reporting a security issue
 
 Found a vulnerability? Please do **not** open a public GitHub issue. Instead, DM [@MindOfDaanNL](https://github.com/MindOfDaanNL) or email the maintainer directly. Include:

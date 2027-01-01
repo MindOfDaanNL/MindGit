@@ -18,6 +18,7 @@ module.exports = [
         process: 'readonly', Buffer: 'readonly', __dirname: 'readonly', __filename: 'readonly',
         module: 'readonly', require: 'readonly', exports: 'writable', console: 'readonly',
         setInterval: 'readonly', clearInterval: 'readonly', setTimeout: 'readonly', clearTimeout: 'readonly',
+        setImmediate: 'readonly', clearImmediate: 'readonly', queueMicrotask: 'readonly',
         URL: 'readonly', fetch: 'readonly', AbortController: 'readonly',
       },
     },

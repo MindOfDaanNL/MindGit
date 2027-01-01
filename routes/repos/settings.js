@@ -14,6 +14,7 @@ const {
 const {
   setUserGitHub,
   listAccountsMeta,
+  getAccount,
   addAccount,
   updateAccount,
   deleteAccount,
@@ -22,6 +23,7 @@ const {
   getGlobalSetting,
   setGlobalSetting,
 } = require('../../lib/settings');
+const { validateGitHubToken, getRateLimit } = require('../../lib/github-api');
 const {
   registerLocalProject,
 } = require('../../lib/projecten-registration');
@@ -40,7 +42,15 @@ const router = express.Router();
 router.get('/accounts', async (req, res) => {
   try {
     const accounts = await listAccountsMeta(pool, req.session.user.id);
-    res.render('accounts', { accounts, csrfInput: '' });
+    // Rate-limit-status per account (het /rate_limit-einde telt niet mee in
+    // de limiet zelf). Fouten zijn niet-fataal: simply geen badge tonen.
+    const rateByAccount = new Map();
+    await Promise.allSettled(accounts.map(async (acc) => {
+      const full = await getAccount(pool, acc.id, req.session.user.id);
+      const rl = await getRateLimit(full && full.token);
+      if (rl) rateByAccount.set(acc.id, rl);
+    }));
+    res.render('accounts', { accounts, rateByAccount, csrfInput: '' });
   } catch (err) {
     console.error('Accounts page error:', err);
     req.flash('error', 'Kon accounts-pagina niet laden.');
@@ -54,9 +64,16 @@ router.get('/settings/notifications', async (req, res) => {
   const currentLang = isSupportedLang(user && user.language) ? user.language : DEFAULT_LANG;
   const { getGlobalSetting } = require('../../lib/settings');
   const discordUrl = await getGlobalSetting(pool, 'NOTIFY_DISCORD_URL') || '';
+  const { listWebhooks, EVENTS: webhookEventList } = require('../../lib/notification-webhooks');
+  let webhooks = [];
+  try {
+    webhooks = await listWebhooks(pool);
+  } catch {
+    // Tabel nog niet aangemaakt (allereerste start): toon lege lijst.
+  }
   res.render('notifications', {
     accounts, githubUser: user ? user.github_user : '', langList, currentLang,
-    discordUrl,
+    discordUrl, webhooks, webhookEvents: webhookEventList,
   });
 });
 
@@ -68,6 +85,110 @@ router.post('/settings/notifications', requireAdmin, async (req, res) => {
     req.flash('success', 'Notificatie-instellingen opgeslagen.');
   } catch (err) {
     req.flash('error', 'Opslaan mislukt.');
+  }
+  res.redirect('/repos/settings/notifications');
+});
+
+// --- Webhook-notificaties: meerdere webhooks per event-type ---------------
+
+const notificationWebhooks = require('../../lib/notification-webhooks');
+
+function parseEventInput(input) {
+  const list = input === undefined ? [] : (Array.isArray(input) ? input : [input]);
+  const cleaned = list
+    .map((e) => String(e || '').trim())
+    .filter((e) => notificationWebhooks.isValidEventKey(e));
+  return [...new Set(cleaned)];
+}
+
+function parseWebhookUrl(url) {
+  const clean = String(url || '').trim();
+  if (!clean) return null;
+  try {
+    const parsed = new URL(clean);
+    if (!['http:', 'https:'].includes(parsed.protocol)) return null;
+    return clean;
+  } catch {
+    return null;
+  }
+}
+
+router.post('/settings/notifications/webhooks/add', requireAdmin, async (req, res) => {
+  const label = String(req.body.label || '').trim();
+  const url = parseWebhookUrl(req.body.url);
+  if (!label || !url) {
+    req.flash('error', 'Naam en een geldige (http/https) webhook-URL zijn verplicht.');
+    return res.redirect('/repos/settings/notifications');
+  }
+  try {
+    await notificationWebhooks.addWebhook(pool, {
+      label,
+      url,
+      events: parseEventInput(req.body.events),
+      active: req.body.active === undefined ? true : req.body.active === 'on',
+    });
+    req.flash('success', 'Webhook toegevoegd.');
+  } catch (err) {
+    req.flash('error', 'Webhook toevoegen mislukt.');
+  }
+  res.redirect('/repos/settings/notifications');
+});
+
+router.post('/settings/notifications/webhooks/:id/edit', requireAdmin, async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  const existing = Number.isSafeInteger(id) ? await notificationWebhooks.getWebhook(pool, id) : null;
+  if (!existing) {
+    req.flash('error', 'Webhook niet gevonden.');
+    return res.redirect('/repos/settings/notifications');
+  }
+  const fields = {};
+  const label = String(req.body.label || '').trim();
+  if (label) fields.label = label;
+  if (req.body.url !== undefined && String(req.body.url).trim() !== '') {
+    const url = parseWebhookUrl(req.body.url);
+    if (!url) {
+      req.flash('error', 'De opgegeven webhook-URL is niet geldig.');
+      return res.redirect('/repos/settings/notifications');
+    }
+    fields.url = url;
+  }
+  if (req.body.events !== undefined) fields.events = parseEventInput(req.body.events);
+  if (req.body.active === '1' || req.body.active === '0') fields.active = req.body.active === '1';
+
+  try {
+    await notificationWebhooks.updateWebhook(pool, id, fields);
+    req.flash('success', 'Webhook bijgewerkt.');
+  } catch (err) {
+    req.flash('error', 'Webhook bijwerken mislukt.');
+  }
+  res.redirect('/repos/settings/notifications');
+});
+
+router.post('/settings/notifications/webhooks/:id/delete', requireAdmin, async (req, res) => {
+  try {
+    const removed = await notificationWebhooks.deleteWebhook(pool, parseInt(req.params.id, 10));
+    req.flash(removed ? 'success' : 'error', removed ? 'Webhook verwijderd.' : 'Webhook niet gevonden.');
+  } catch (err) {
+    req.flash('error', 'Webhook verwijderen mislukt.');
+  }
+  res.redirect('/repos/settings/notifications');
+});
+
+router.post('/settings/notifications/webhooks/:id/test', requireAdmin, async (req, res) => {
+  try {
+    const webhook = await notificationWebhooks.getWebhook(pool, parseInt(req.params.id, 10));
+    if (!webhook) {
+      req.flash('error', 'Webhook niet gevonden.');
+      return res.redirect('/repos/settings/notifications');
+    }
+    const { sendWebhook, buildDiscordEmbed } = require('../../lib/notify');
+    const ok = await sendWebhook(notificationWebhooks.webhookUrl(webhook), buildDiscordEmbed('test', {
+      repoName: 'Test-Repository',
+      details: 'Dit is een testmelding van MindGit — als je dit ziet werkt deze webhook.',
+    }));
+    req.flash(ok ? 'success' : 'error', ok ? 'Testmelding verzonden.' : 'Testmelding mislukt — controleer de webhook-URL.');
+  } catch (err) {
+    req.flash('error', 'Testmelding mislukt.');
   }
   res.redirect('/repos/settings/notifications');
 });
@@ -136,9 +257,18 @@ router.post('/accounts/add', requireAdmin, async (req, res) => {
     req.flash('error', 'Label, GitHub gebruikersnaam en token zijn verplicht.');
     return res.redirect('/repos/settings');
   }
+  // Token valideren bij GitHub voordat het account wordt opgeslagen:
+  // een definitief ongeldig token (401/403) wordt geweigerd.
+  const validation = await validateGitHubToken(token);
+  if (!validation.ok && validation.reason === 'invalid') {
+    req.flash('error', 'GitHub wees dit token af (ongeldig of verlopen). Account niet toegevoegd.');
+    return res.redirect('/repos/settings');
+  }
   try {
     await addAccount(pool, req.session.user.id, label, githubUser, token, isDefault === 'on');
-    req.flash('success', `Account "${label}" toegevoegd.`);
+    req.flash('success', validation.ok
+      ? `Account "${label}" toegevoegd (geverifieerd als @${validation.login}).`
+      : `Account "${label}" toegevoegd — let op: het token kon niet geverifieerd worden (GitHub niet bereikbaar?).`);
   } catch (err) {
     req.flash('error', 'Account toevoegen mislukt: ' + (err.message || 'onbekend'));
   }
@@ -148,6 +278,14 @@ router.post('/accounts/add', requireAdmin, async (req, res) => {
 router.post('/accounts/:id/edit', requireAdmin, async (req, res) => {
   const { label, githubUser, token, isDefault } = req.body;
   try {
+    // Alleen bij een nieuw token: valideren bij GitHub (401/403 = weigeren).
+    if (token && token.length > 0) {
+      const validation = await validateGitHubToken(token);
+      if (!validation.ok && validation.reason === 'invalid') {
+        req.flash('error', 'GitHub wees het nieuwe token af (ongeldig of verlopen). Account ongewijzigd.');
+        return res.redirect('/repos/settings');
+      }
+    }
     const fields = {
       label: label !== undefined ? label : undefined,
       githubUser: githubUser !== undefined ? githubUser : undefined,

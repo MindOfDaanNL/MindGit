@@ -6,8 +6,10 @@
 // commit het resultaat. Verhoog ook het version-veld in package.json.
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
+const { signManifest } = require('../src/update/signing');
 
 const ROOT = path.join(__dirname, '..');
 const EXPLICIT = ['index.js', 'package.json', 'package-lock.json', 'lib/agent-protocol.js'];
@@ -36,6 +38,28 @@ function sha256(file) {
   return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 }
 
+// Private signing-key ophalen. Zonder key kan er geen geldig (ondertekend)
+// manifest worden geproduceerd: we falen luid in plaats van een
+// onge-signede manifest te publiceren.
+function loadPrivateKey() {
+  const keyPath = process.env.AGENT_SIGNING_KEY_FILE
+    || path.join(os.homedir(), '.mindgit-agent-signing', 'private.pem');
+  if (!fs.existsSync(keyPath)) {
+    process.stderr.write(
+      `Signeer-sleutel niet gevonden: ${keyPath}\n` +
+      'Genereer er een met `node scripts/generate-signing-key.js`\n' +
+      'of exporteer AGENT_SIGNING_KEY_FILE naar de private key.\n'
+    );
+    process.exit(1);
+  }
+  try {
+    return crypto.createPrivateKey(fs.readFileSync(keyPath));
+  } catch (err) {
+    process.stderr.write(`Kon signeer-sleutel niet laden: ${err.message}\n`);
+    process.exit(1);
+  }
+}
+
 function main() {
   const files = [];
   for (const f of EXPLICIT) {
@@ -58,8 +82,9 @@ function main() {
     files: map,
   };
 
-  fs.writeFileSync(path.join(ROOT, 'update-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
-  process.stdout.write(`update-manifest.json geschreven: ${Object.keys(map).length} bestanden (v${pkg.version})\n`);
+  const signed = signManifest(manifest, loadPrivateKey());
+  fs.writeFileSync(path.join(ROOT, 'update-manifest.json'), JSON.stringify(signed, null, 2) + '\n');
+  process.stdout.write(`update-manifest.json geschreven + ondertekend: ${Object.keys(map).length} bestanden (v${pkg.version})\n`);
 }
 
 main();
