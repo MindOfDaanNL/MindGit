@@ -1,8 +1,10 @@
 #!/bin/bash
 # MindGit Agent v2 - Linux/macOS Installer
 # Usage:
-#   curl -fsSL http://SERVER:3000/agent/scripts/install-linux.sh | bash -s -- \
-#     --coordinator=http://SERVER:3000 --node-key=JOUW_KEY
+#   curl -fsSL https://SERVER:3000/agent/scripts/install-linux.sh | bash -s -- \
+#     --coordinator=https://SERVER:3000
+#   and then enter the node key at the prompt (recommended: keeps the key
+#   out of shell history and `ps` output), or pass --node-key=KEY.
 #   or: bash install-linux.sh [--system] [--user] [--dir=PATH] [--coordinator=URL] [--node-key=KEY]
 
 set -euo pipefail
@@ -104,14 +106,15 @@ if [ -n "$SCRIPT_DIR" ] && [ -f "$SCRIPT_DIR/../index.js" ]; then
 else
     if [ -z "$COORDINATOR_URL" ]; then
         print_error "COORDINATOR_URL is verplicht bij een piped install."
-        print_info "Voorbeeld: curl -fsSL http://server:3000/agent/scripts/install-linux.sh | bash -s -- --coordinator=http://server:3000 --node-key=JOUW_KEY"
+        print_info "Voorbeeld: curl -fsSL https://server:3000/agent/scripts/install-linux.sh | bash -s -- --coordinator=https://server:3000"
+        print_info "Voer de node key in bij de prompt (zo blijft hij uit shell-history en \`ps\`)."
         exit 1
     fi
     print_info "Downloading agent package from $COORDINATOR_URL/agent/download ..."
-    TGZ=/tmp/mindgit-agent.tar.gz
+    # mktemp i.p.v. een voorspelbaar /tmp-pad: voorkomt symlink/aanneem-risico's.
+    TGZ="$(mktemp "${TMPDIR:-/tmp}/mindgit-agent.XXXXXX.tar.gz")"
     ok=false
     for attempt in 1 2 3; do
-        rm -f "$TGZ"
         curl -fsSL "$COORDINATOR_URL/agent/download" -o "$TGZ" || true
         if [ -s "$TGZ" ] && tar -tzf "$TGZ" >/dev/null 2>&1; then ok=true; break; fi
         print_warn "Download ongeldig (poging $attempt/3)."

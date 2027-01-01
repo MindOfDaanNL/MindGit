@@ -2,7 +2,6 @@
 
 const { spawn } = require('child_process');
 const { redactString } = require('../redact');
-const { tokenize, buildAuthArgs } = require('./common');
 
 const TRANSIENT_PATTERNS = [
   /could not resolve host/i,
@@ -46,6 +45,48 @@ function friendlyGitError(stderr, fallback = 'Git-commando mislukt') {
 function isTransientError(stderr) {
   const s = String(stderr || '');
   return TRANSIENT_PATTERNS.some((re) => re.test(s));
+}
+
+/** Splitst een commando-string in argumenten, met ondersteuning voor quotes. */
+function tokenize(cmd) {
+  const args = [];
+  let i = 0;
+  const len = cmd.length;
+  while (i < len) {
+    while (i < len && /\s/.test(cmd[i])) i++;
+    if (i >= len) break;
+    let token = '';
+    let quote = null;
+    while (i < len) {
+      const ch = cmd[i];
+      if (quote) {
+        if (ch === quote) {
+          quote = null;
+          i++;
+          continue;
+        }
+        token += ch;
+        i++;
+      } else if (ch === '"' || ch === "'") {
+        quote = ch;
+        i++;
+      } else if (/\s/.test(ch)) {
+        break;
+      } else {
+        token += ch;
+        i++;
+      }
+    }
+    args.push(token);
+  }
+  return args;
+}
+
+/** Git-authenticatie via http.extraHeader; het token komt nooit in de remote-URL. */
+function buildAuthArgs(token) {
+  if (!token) return [];
+  const auth = Buffer.from(`${token}:x-oauth-basic`).toString('base64');
+  return ['-c', `http.extraHeader=Authorization: Basic ${auth}`];
 }
 
 function delay(ms) {
@@ -105,7 +146,9 @@ function runOnce(args, opts) {
       if (external) external.removeEventListener('abort', onExternalAbort);
       resolve({
         success: code === 0,
-        stdout: stdout.trim(),
+        // Ook stdout redacten: git kan tokens echo'en (bijv. remote-URL's met
+        // ingebedde credentials via `git remote -v` of clone-foutmeldingen).
+        stdout: redactString(stdout.trim()),
         stderr: redactString(stderr.trim()),
         code,
         timedOut,

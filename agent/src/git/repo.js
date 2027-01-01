@@ -3,12 +3,9 @@
 const fs = require('fs');
 const path = require('path');
 const { runGit, friendlyGitError } = require('./runner');
-const { cleanRemoteUrl, parseCount, buildStatus, noGitStatus } = require('./common');
 
 const GIT_USER_EMAIL = 'mindframework@auto.sync';
 const GIT_USER_NAME = 'MindFramework Auto-Sync';
-
-const statusCache = new Map();
 
 function isGitRepo(dir) {
   if (!dir || typeof dir !== 'string') return false;
@@ -17,6 +14,13 @@ function isGitRepo(dir) {
   } catch {
     return false;
   }
+}
+
+function cleanRemoteUrl(remoteRaw) {
+  if (!remoteRaw) return '';
+  return String(remoteRaw)
+    .replace(/https:\/\/[^@]+@github\.com\//, 'github.com/')
+    .replace(/\.git$/, '');
 }
 
 function parseBranchList(stdout) {
@@ -103,7 +107,7 @@ async function configureIdentity(repoPath, ctx, userName, userEmail) {
 
 async function getRepoStatusInternal(repoPath, remote, ctx) {
   if (!isGitRepo(repoPath)) {
-    return noGitStatus();
+    return { status: 'no-git', changes: 0, behindCount: 0, aheadCount: 0, branch: '', remote: '' };
   }
 
   const statusResult = await git(repoPath, 'status --porcelain', ctx);
@@ -112,18 +116,21 @@ async function getRepoStatusInternal(repoPath, remote, ctx) {
   const branch = await getBranch(repoPath, ctx);
   const cleanRemote = cleanRemoteUrl(remote);
 
-  const cached = statusCache.get(repoPath);
-  let behindCount = cached?.behindCount || 0;
-  let aheadCount = cached?.aheadCount || 0;
+  let behindCount = 0;
+  let aheadCount = 0;
 
   const fetchResult = await git(repoPath, 'fetch origin', ctx, ctx.longTimeout);
   if (fetchResult.success) {
-    behindCount = parseCount((await git(repoPath, `rev-list --count ${branch}..origin/${branch}`, ctx)).stdout);
-    aheadCount = parseCount((await git(repoPath, `rev-list --count origin/${branch}..${branch}`, ctx)).stdout);
-    statusCache.set(repoPath, { branch, behindCount, aheadCount });
+    behindCount = await countCommits(repoPath, `${branch}..origin/${branch}`, ctx);
+    aheadCount = await countCommits(repoPath, `origin/${branch}..${branch}`, ctx);
   }
 
-  return buildStatus({ changes, behindCount, aheadCount, branch, remote: cleanRemote });
+  let statusKey = 'clean';
+  if (changes > 0 && behindCount > 0) statusKey = 'both';
+  else if (changes > 0) statusKey = 'changes';
+  else if (behindCount > 0) statusKey = 'behind';
+
+  return { status: statusKey, changes, behindCount, aheadCount, branch, remote: cleanRemote };
 }
 
 module.exports = {

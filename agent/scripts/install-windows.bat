@@ -133,7 +133,8 @@ set "LOCAL_AGENT_INDEX=%~dp0..\index.js"
 if exist "%LOCAL_AGENT_INDEX%" goto :COPY_LOCAL
 if not defined COORDINATOR_URL goto :NO_SOURCE
 
-set "TGZ=%TEMP%\mindgit-agent.tar.gz"
+REM Willekeurige bestandsnaam i.p.v. een voorspelbaar %TEMP%-pad.
+set "TGZ=%TEMP%\mindgit-agent-%RANDOM%%RANDOM%.tar.gz"
 set "DL_ATTEMPT=0"
 
 :DL_RETRY

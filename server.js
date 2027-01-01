@@ -6,6 +6,7 @@ const express = require('express');
 const session = require('express-session');
 const flash = require('connect-flash');
 const path = require('path');
+const fs = require('fs');
 const http = require('http');
 const { Server } = require('socket.io');
 const rateLimit = require('express-rate-limit');
@@ -33,11 +34,37 @@ const { audit, listAudit } = require('./lib/audit');
 
 let agentWss = null;
 
-const corsMiddleware = require('cors')({
-  origin: true,
-  credentials: true,
-  exposedHeaders: ['Set-Cookie'],
-});
+// --- CORS -------------------------------------------------------------------
+// Alleen same-origin requests (of origins op de ALLOWED_ORIGINS-allowlist)
+// krijgen CORS-headers. De eerdere `origin: true` + `credentials: true` stond
+// willekeurige websites toe geauthenticeerde responses uit te lezen.
+const allowedOrigins = (process.env.ALLOWED_ORIGINS || '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+
+function corsMiddleware(req, res, next) {
+  const origin = req.headers.origin;
+  if (origin) {
+    let allowed = allowedOrigins.includes(origin);
+    if (!allowed && allowedOrigins.length === 0) {
+      // Standaard: alleen dezelfde host als de aangevraagde server.
+      try { allowed = new URL(origin).host === req.headers.host; } catch { allowed = false; }
+    }
+    if (allowed) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      res.setHeader('Access-Control-Expose-Headers', 'Set-Cookie');
+      res.append('Vary', 'Origin');
+    }
+  }
+  if (req.method === 'OPTIONS' && res.getHeader('Access-Control-Allow-Origin')) {
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-CSRF-Token,X-XSRF-Token');
+    return res.status(204).end();
+  }
+  next();
+}
 
 const authRoutes = require('./routes/auth');
 const repoRoutes = require('./routes/repos');
@@ -141,6 +168,16 @@ setSocketIO(io);
 
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
+
+// Cache-buster voor style.css: volgt de bestandstijd, dus na elke deploy
+// (PM2-herstart) krijgen clients automatisch de verse stylesheet.
+const CSS_VERSION = (() => {
+  try {
+    return String(fs.statSync(path.join(__dirname, 'public', 'style.css')).mtimeMs);
+  } catch {
+    return String(Date.now());
+  }
+})();
 
 app.use(globalLimiter);
 app.use(sessionMiddleware);
@@ -316,11 +353,24 @@ app.use('/api', (req, res, next) => {
   next();
 }, apiRoutes);
 
+// --- i18n middleware ------------------------------------------------------
+// Vóór CSRF gemonteerd: de 403-errorpagina (views/error.ejs) uses t().
+app.use((req, res, next) => {
+  const lang = req.session.user && isSupportedLang(req.session.user.language)
+    ? req.session.user.language
+    : DEFAULT_LANG;
+  res.locals.lang = lang;
+  res.locals.t = makeT(lang);
+  res.locals.i18nClient = clientStrings(lang);
+  next();
+});
+
 app.use(csrfMiddleware());
 app.use(enforceCsrf());
 
 app.use((req, res, next) => {
   res.locals.messages = req.flash();
+  res.locals.cssVersion = CSS_VERSION;
   res.locals.user = req.session.user || null;
   if (res.locals.csrfToken) {
     res.cookie('XSRF-TOKEN', res.locals.csrfToken, { httpOnly: false, sameSite: 'lax' });
@@ -331,7 +381,16 @@ app.use((req, res, next) => {
 // --- Theme middleware ------------------------------------------------------
 app.use(async (req, res, next) => {
   const globalChristmas = await getGlobalChristmasStatus(pool);
-  let theme = req.session.user ? await getUserTheme(pool, req.session.user.id) : 'glacier';
+  let theme = 'glacier';
+  if (req.session.user) {
+    theme = await getUserTheme(pool, req.session.user.id);
+  } else {
+    const cookieMatch = String(req.headers.cookie || '').match(/(?:^|;\s*)mindgit_theme=([^;]+)/);
+    if (cookieMatch) {
+      const cookieTheme = decodeURIComponent(cookieMatch[1]);
+      if (THEMES.includes(cookieTheme)) theme = cookieTheme;
+    }
+  }
   
   // Override with Christmas theme if enabled and before Dec 26
   const today = new Date();
@@ -354,20 +413,13 @@ app.get('/theme.css', async (req, res) => {
   res.send(getThemeCss(theme));
 });
 
-// --- i18n middleware ------------------------------------------------------
-app.use((req, res, next) => {
-  const lang = req.session.user && isSupportedLang(req.session.user.language)
-    ? req.session.user.language
-    : DEFAULT_LANG;
-  res.locals.lang = lang;
-  res.locals.t = makeT(lang);
-  res.locals.i18nClient = clientStrings(lang);
-  next();
-});
-
 const isAuth = (req, res, next) => {
   if (!req.session.user) {
-    // Alleen flashmelding weergeven als de gebruiker niet op login pagina is
+    // Bewaar alleen dezelfde-origin pagina waar de gebruiker naartoe wilde.
+    // Dit voorkomt zowel een open redirect als een extra niet-bestaande bestemming.
+    if (req.method === 'GET' && req.originalUrl && req.originalUrl.startsWith('/') && !req.originalUrl.startsWith('//')) {
+      req.session.returnTo = req.originalUrl;
+    }
     if (req.path !== '/login') {
       req.flash('error', 'Je moet ingelogd zijn.');
     }
@@ -427,7 +479,7 @@ app.use('/repos', isAuth, fileEditorRoutes);
 app.use('/repos', isAuth, githubRoutes);
 app.use('/repos', isAuth, backupRoutes);
 
-app.get('/', isAuth, (req, res) => res.redirect('/dashboard'));
+app.get('/', isAuth, (req, res) => res.redirect('/repos'));
 app.get('/dashboard', isAuth, (req, res) => res.redirect('/repos'));
 
 // --- Socket.IO synchronisatie logica --------------------------------------
@@ -438,10 +490,28 @@ function getSessionUser(socket) {
   return socket.request && socket.request.session ? socket.request.session.user : null;
 }
 
+// Beperk gelijktijdige async taken (git-processen en DB-queries) zodat een
+// grote repo-lijst de machine niet verzadigt.
+async function mapLimit(items, limit, fn) {
+  const results = new Array(items.length);
+  let index = 0;
+  const workerCount = Math.min(limit, items.length);
+  const workers = Array.from({ length: workerCount }, async () => {
+    while (index < items.length) {
+      const current = index++;
+      results[current] = await fn(items[current], current);
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
+
 async function emitAllRepoStatusForUser(socket, userId) {
   try {
     const repos = await pool.query('SELECT * FROM repos WHERE user_id = ? ORDER BY group_name, name', [userId]);
-    for (const r of repos) {
+    // Parallel (met limiet) i.p.v. sequentieel: het dashboard wacht niet meer
+    // repo per repo.
+    await mapLimit(repos, 4, async (r) => {
       const { token } = await getRepoToken(pool, r);
       const st = await getRepoStatusAsync(r.path, token, { skipFetch: true });
       const rd = await getRepoDataAsync(r.path);
@@ -449,7 +519,7 @@ async function emitAllRepoStatusForUser(socket, userId) {
         id: r.id, name: r.name, path: r.path, remote: r.remote,
         status: st, gitData: rd,
       });
-    }
+    });
   } catch (e) {
     // niet fataal
   }
@@ -485,16 +555,16 @@ io.on('connection', (socket) => {
     const [repo] = await pool.query('SELECT * FROM repos WHERE id = ? AND user_id = ?', [repoId, user.id]);
     if (!repo) return;
 
-    const { token } = await getRepoToken(pool, repo);
-
     socket.join(key);
     io.to(key).emit('sync-log', { msg: 'Auto-sync gestart. Scan elke 15 seconden...', type: 'info' });
     io.to(key).emit('auto-sync-status', { active: true });
 
     const tick = async () => {
-      const result = await syncRepo(repo, token, { io, log: logSync });
+      // Token verse ophalen: het kan intussen geroteerd/wijzigen via accounts.
+      const { token: freshToken } = await getRepoToken(pool, repo);
+      const result = await syncRepo(repo, freshToken, { io, log: logSync });
       if (result.logs && result.logs.length > 1) {
-        const st = await getRepoStatusAsync(repo.path, token);
+        const st = await getRepoStatusAsync(repo.path, freshToken);
         const rd = await getRepoDataAsync(repo.path);
         io.to(key).emit('repo-update', {
           id: repo.id, name: repo.name, path: repo.path, remote: repo.remote,
@@ -506,6 +576,8 @@ io.on('connection', (socket) => {
     tick().catch(() => {});
     const interval = setInterval(() => tick().catch(() => {}), AUTO_SYNC_INTERVAL);
     autoSyncTimers.set(key, interval);
+    if (!socket._autoSyncKeys) socket._autoSyncKeys = new Set();
+    socket._autoSyncKeys.add(key);
   });
 
   socket.on('auto-sync-stop', async (repoId) => {
@@ -537,9 +609,11 @@ io.on('connection', (socket) => {
         globalWatchRunning = true;
         try {
           const users = await pool.query('SELECT DISTINCT user_id FROM repos WHERE user_id IS NOT NULL');
-          for (const { user_id: uid } of users) {
+          // Per repo parallel (met limiet) i.p.v. één voor één: de watch-pagina
+          // voelt directer en de per-repo sync-mutex voorkomt races.
+          await mapLimit(users, 4, async ({ user_id: uid }) => {
             const repos = await pool.query('SELECT * FROM repos WHERE user_id = ? ORDER BY group_name, name', [uid]);
-            for (const repo of repos) {
+            await mapLimit(repos, 4, async (repo) => {
               const { token } = await getRepoToken(pool, repo);
               const result = await syncRepo(repo, token, { io, log: logSync });
               if (result.logs && result.logs.length > 1) {
@@ -554,8 +628,8 @@ io.on('connection', (socket) => {
                   status: st, gitData: rd,
                 });
               }
-            }
-          }
+            });
+          });
         } catch (e) {
           // interval laat-draaiende; niet laten crashen
         } finally {
@@ -580,6 +654,19 @@ io.on('connection', (socket) => {
   });
 
   socket.on('disconnect', () => {
+    // Auto-sync timers die deze socket startte opruimen; anders blijven ze
+    // oneindig draaien nadat het browserpad is gesloten (leak + verouderd token).
+    if (socket._autoSyncKeys) {
+      for (const key of socket._autoSyncKeys) {
+        const timer = autoSyncTimers.get(key);
+        if (timer) {
+          clearInterval(timer);
+          autoSyncTimers.delete(key);
+        }
+      }
+      socket._autoSyncKeys.clear();
+    }
+
     const wasWatching = socket.rooms && socket.rooms.has('watch-all');
     if (wasWatching) {
       globalWatchCount = Math.max(0, globalWatchCount - 1);

@@ -18,7 +18,7 @@ WebSocket met jouw MindGit-server (de **coordinator**) praat.
 | --- | --- | --- |
 | **Node.js 18+** | De agent draait hierop | `node --version` in de command prompt |
 | **Git** | De agent voert git-commando's uit | `git --version` |
-| **npm** | Installeert de enige dependency (`ws`) | `npm --version` |
+| **npm** | Installeert de dependencies (`ws`, `commander`, `dotenv`, `pino`, `zod`) | `npm --version` |
 
 Installeer Node.js via <https://nodejs.org> (LTS-versie) en Git via <https://git-scm.com>.
 Accepteer de standaardopties; let erop dat beide in je `PATH` staan.

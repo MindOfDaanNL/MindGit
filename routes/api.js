@@ -840,6 +840,9 @@ router.delete('/nodes/:id/assign-repo/:repoId', isApiAuth, async (req, res) => {
 
 router.get('/nodes/:id/repos', isApiAuth, async (req, res) => {
   try {
+    // User-scoping: node moet van de ingelogde gebruiker zijn (voorkomt IDOR-enumeratie).
+    const [node] = await pool.query('SELECT id FROM nodes WHERE id = ? AND user_id = ?', [req.params.id, req.sessionUser.id]);
+    if (!node) return res.status(404).json(apiErr('Node niet gevonden.', 'NOT_FOUND'));
     const repos = await getNodeRepos(pool, req.params.id);
     res.json(apiOk(repos));
   } catch (err) {
@@ -865,6 +868,9 @@ router.get('/nodes/:id/browse', isApiAuth, async (req, res) => {
 
 router.get('/repos/:id/nodes', isApiAuth, async (req, res) => {
   try {
+    // User-scoping: repo moet van de ingelogde gebruiker zijn (voorkomt IDOR-enumeratie).
+    const [repo] = await pool.query('SELECT id FROM repos WHERE id = ? AND user_id = ?', [req.params.id, req.sessionUser.id]);
+    if (!repo) return res.status(404).json(apiErr('Repo niet gevonden.', 'NOT_FOUND'));
     const nodes = await getRepoNodes(pool, req.params.id);
     res.json(apiOk(nodes));
   } catch (err) {

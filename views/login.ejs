@@ -1,41 +1,136 @@
-<% var page = ''; %>
+<% var page = ''; var loginTheme = typeof theme !== 'undefined' ? theme : 'glacier'; %>
 <!DOCTYPE html>
 <html lang="<%= typeof lang !== 'undefined' ? lang : 'nl' %>">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="<%= loginTheme === 'kerst' ? '#09101f' : loginTheme === 'oudnieuw' ? '#071321' : loginTheme === 'dark' ? '#05050d' : '#0a0a1a' %>">
   <title><%= t('login.title') %></title>
-  <link rel="stylesheet" href="/style.css?v=4">
+  <link rel="stylesheet" href="/style.css?v=6">
+  <% if (typeof themeCss !== 'undefined') { %><style><%- themeCss %></style><% } %>
+  <link rel="manifest" href="/manifest.json">
   <link rel="icon" href="/icons/logo.png" type="image/png">
+  <link rel="apple-touch-icon" href="/icons/logo.png">
 </head>
-<body>
-  <div class="login-page">
-    <div class="login-card">
-      <div class="login-logo">
-        <img class="icon" src="/icons/logo.png" alt="MindGit logo">
-        <h1>MindGit</h1>
-        <p class="login-sub"><%= t('login.subtitle') %></p>
-      </div>
-
-      <% if (locals.messages && messages.error) { %>
-        <% messages.error.forEach(function(msg) { %>
-          <div class="alert alert-danger">&#10007; <%= msg %></div>
-        <% }); %>
-      <% } %>
-
-      <form method="POST" action="/login">
-        <%- (typeof csrfInput !== 'undefined' ? csrfInput : '') %>
-        <div class="form-group">
-          <label for="username"><%= t('login.username') %></label>
-          <input type="text" id="username" name="username" required autofocus placeholder="<%= t('login.usernamePlaceholder') %>">
-        </div>
-        <div class="form-group">
-          <label for="password"><%= t('login.password') %></label>
-          <input type="password" id="password" name="password" required placeholder="<%= t('login.passwordPlaceholder') %>">
-        </div>
-        <button type="submit" class="btn btn-primary btn-block login-submit"><%= t('login.submit') %></button>
-      </form>
-    </div>
+<body class="theme-<%= loginTheme %> login-body">
+  <% if (loginTheme === 'oudnieuw') { %>
+  <div class="newyear-sky" aria-hidden="true">
+    <span class="newyear-firework newyear-firework-one"></span>
+    <span class="newyear-firework newyear-firework-two"></span>
+    <span class="newyear-firework newyear-firework-three"></span>
   </div>
+  <% } %>
+
+  <main class="login-page">
+    <div class="login-split">
+
+      <!-- Linkerpaneel: branding + features + preview -->
+      <section class="login-brand">
+        <div class="login-brand-head">
+          <div class="login-logo-mark"><img class="icon" src="/icons/logo.png" alt=""></div>
+          <div>
+            <h1 class="login-wordmark">MindGit</h1>
+            <p class="login-tagline"><%= t('login.tagline') %></p>
+          </div>
+        </div>
+
+        <ul class="login-features">
+          <li class="login-feature" style="--d:.05s">
+            <span class="login-feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+            </span>
+            <div>
+              <b><%= t('login.featureDashboardTitle') %></b>
+              <p><%= t('login.featureDashboardText') %></p>
+            </div>
+          </li>
+          <li class="login-feature" style="--d:.12s">
+            <span class="login-feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+            </span>
+            <div>
+              <b><%= t('login.featureSyncTitle') %></b>
+              <p><%= t('login.featureSyncText') %></p>
+            </div>
+          </li>
+          <li class="login-feature" style="--d:.19s">
+            <span class="login-feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            </span>
+            <div>
+              <b><%= t('login.featureAccountsTitle') %></b>
+              <p><%= t('login.featureAccountsText') %></p>
+            </div>
+          </li>
+          <li class="login-feature" style="--d:.26s">
+            <span class="login-feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
+            </span>
+            <div>
+              <b><%= t('login.featureNodesTitle') %></b>
+              <p><%= t('login.featureNodesText') %></p>
+            </div>
+          </li>
+        </ul>
+
+        <div class="login-preview" aria-hidden="true">
+          <div class="login-preview-title"><%= t('login.previewTitle') %></div>
+          <div class="preview-cards">
+            <div class="preview-card">
+              <span class="preview-dot dot-green"></span>
+              <span class="preview-name">website</span>
+              <span class="preview-badge badge-green">&#10003; <%= t('login.previewUpToDate') %></span>
+            </div>
+            <div class="preview-card">
+              <span class="preview-dot dot-yellow"></span>
+              <span class="preview-name">api-server</span>
+              <span class="preview-badge badge-yellow">3 <%= t('login.previewChanges') %></span>
+            </div>
+            <div class="preview-card">
+              <span class="preview-dot dot-cyan"></span>
+              <span class="preview-name">docs</span>
+              <span class="preview-badge badge-cyan">&#8595; 2 <%= t('login.previewBehind') %></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="login-brand-footer">
+          <% if (typeof version !== 'undefined' && version) { %><span>v<%= version %></span> <i>&middot;</i> <% } %><span>MIT</span> <i>&middot;</i>
+          <a href="https://github.com/MindOfDaanNL/MindGit" target="_blank" rel="noopener">GitHub</a>
+        </div>
+      </section>
+
+      <!-- Rechterpaneel: inlogformulier -->
+      <section class="login-card" aria-labelledby="login-title">
+        <div class="login-card-head">
+          <h2 id="login-title" class="login-welcome"><%= t('login.welcome') %></h2>
+          <p class="login-sub"><%= t('login.subtitle') %></p>
+        </div>
+
+        <% if (locals.messages && messages.error) { %>
+          <% messages.error.forEach(function(msg) { %>
+            <div class="alert alert-danger" role="alert">&#10007; <%= msg %></div>
+          <% }); %>
+        <% } %>
+
+        <form method="POST" action="/login" class="login-form">
+          <%- (typeof csrfInput !== 'undefined' ? csrfInput : '') %>
+          <input type="hidden" name="returnTo" value="<%= typeof returnTo === 'string' ? returnTo : '' %>">
+          <div class="form-group">
+            <label for="username"><%= t('login.username') %></label>
+            <input type="text" id="username" name="username" required autofocus autocomplete="username" spellcheck="false" placeholder="<%= t('login.usernamePlaceholder') %>">
+          </div>
+          <div class="form-group">
+            <label for="password"><%= t('login.password') %></label>
+            <input type="password" id="password" name="password" required autocomplete="current-password" placeholder="<%= t('login.passwordPlaceholder') %>">
+          </div>
+          <button type="submit" class="btn btn-primary btn-block login-submit"><%= t('login.submit') %></button>
+        </form>
+
+        <div class="login-footer" aria-hidden="true"><span></span><b>MindGit</b><span></span></div>
+      </section>
+
+    </div>
+  </main>
 </body>
 </html>

@@ -5,6 +5,55 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.5] — 2027-01-01
+
+Groot opruim- en verbetermoment na volledige codebase-analyse (zie
+`dev/ANALYSIS-2027-01-01.md`).
+
+### Security
+- **XSS fix** in `views/repo-view.ejs`: git-uitvoer (bestandsnamen, commit-regels)
+  werd onge-escaped in de DOM gespoten; nu server- en client-side escaping plus
+  gedegenereerde click-handlers i.p.v. inline `onclick`.
+- **CORS** alleen same-origin by default; optionele `ALLOWED_ORIGINS`-allowlist
+  (env). De `cors`-dependency is verwijderd.
+- **CSRF-fout** geeft nu echt HTTP 403 (was een 302-redirect die de status
+  masquerde).
+- **IDOR-fixes**: `/api/nodes/:id/repos` en `/api/repos/:id/nodes` zijn nu
+  user-geScopeerd; back-uplijst vergt admin; dode `sync_logs`-delete zonder
+  ownership-check verwijderd (FK-cascade dekt het).
+- **Commit-parameter** in `/repos/commit/:id` wordt als hex-hash gevalideerd
+  (voorkomt argument-injectie in git-args).
+- **`BROWSE_ROOTS` fail-closed**: zonder env-var is de folder-browser uit i.p.v.
+  stilvallen op de projectmap.
+- **`ws` 8.23.4** (DoS-advisories gefixt); `npm audit` = 0 kwetsbaarheden.
+- Webhook-URL wordt niet langer (deels) in de logs gelogd (`lib/notify.js`).
+
+### Performance
+- **Per-repo sync-mutex**: webhook, auto-sync en global watch kunnen niet langer
+  tegelijk op dezelfde repo syncroniseren (index.lock-races).
+- **Auto-sync timers** worden opgeruimd bij socket-disconnect (was een leak).
+- Auto-sync-timers halen het token per tick verse op (rotatie-veilig).
+- Global watch + status-emit draaien parallel (met limiet) i.p.v. sequentieel.
+- **GitHub API-requests** hebben nu een timeout (env `GITHUB_API_TIMEOUT_MS`).
+- PR-cacheLogica per repo i.p.v. globale lengte (minder nutteloze API-calls).
+
+### Opschoning
+- `routes/repos.js` (1614 regels) opgesplitst in `routes/repos/{core,settings,
+  insights,nodes,index}.js`; routetabel identiek (verificerbaar via route-diff).
+- Dode code verwijderd: `routes/repos/{index,sync,browse}.js` (oud, nooit
+  gemount), `enrichRepos`, `views/layouts/base.ejs`, `.eslintrc.json` (legacy),
+  dode `POST /repos/repos/:id/sync-all-nodes`, `scripts/sync-shared.js`.
+- **Agent bijgewerkt naar v2.1.2** (was 2.0.12): de ingebouwde agent-map is nu
+  synchroon met de standalone-repo `MindDev058/Mindgit-agent`; `/agent/download`
+  levert dus de huidige agent.
+- Agent: stdout van git-commands wordt nu ook geredigeerd; install-scripts
+  gebruiken `mktemp` i.p.v. voorspelbare `/tmp`-paden; README-testaantal
+  gecorrigeerd; update-manifest geregenereerd.
+
+### Docs
+- `Docs/test.md` geschreven (was een stub), `Docs/nodes.md` dependency-lijst
+  gecorrigeerd.
+
 ## [1.3.3] — 2026-07-15
 
 ### Added

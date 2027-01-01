@@ -8,10 +8,14 @@ const { audit } = require('../lib/audit');
 const { regenerateSession } = require('../lib/session');
 
 const router = express.Router();
+const { version: appVersion } = require('../package.json');
 
 router.get('/login', (req, res) => {
-  if (req.session.user) return res.redirect('/dashboard');
-  res.render('login');
+  if (req.session.user) return res.redirect('/repos');
+  res.render('login', {
+    returnTo: typeof req.session.returnTo === 'string' ? req.session.returnTo : '',
+    version: appVersion,
+  });
 });
 
 router.post('/login', async (req, res) => {
@@ -45,7 +49,16 @@ router.post('/login', async (req, res) => {
     };
     await audit(req, 'auth.login_success', { details: { role: req.session.user.role } });
     req.flash('success', 'Welkom terug, ' + user.username + '!');
-    res.redirect('/dashboard');
+
+    const postedReturnTo = typeof req.body.returnTo === 'string' ? req.body.returnTo : '';
+    const storedReturnTo = typeof req.session.returnTo === 'string' ? req.session.returnTo : '';
+    const returnTo = postedReturnTo || storedReturnTo;
+    delete req.session.returnTo;
+
+    if (returnTo.startsWith('/') && !returnTo.startsWith('//') && !/^\/login(?:[/?]|$)/.test(returnTo) && !/^\/logout(?:[/?]|$)/.test(returnTo)) {
+      return res.redirect(returnTo);
+    }
+    res.redirect('/repos');
   } catch (err) {
     // eslint-disable-next-line no-console
     console.error('Login error:', err);

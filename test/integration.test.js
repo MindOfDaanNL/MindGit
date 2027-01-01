@@ -21,6 +21,7 @@ function mockResponse() {
     status(code) { this.statusCode = code; return this; },
     json(value) { this.body = value; return this; },
     redirect(url) { this.redirectUrl = url; return this; },
+    render(template, locals) { this.template = template; this.locals = locals; return this; },
   };
 }
 
@@ -66,6 +67,9 @@ test('auth/CSRF: valid session secret and CSRF verification protect mutations', 
   enforceCsrf()({ ...nextReq, method: 'POST' }, res, () => { reached = true; });
   assert.equal(reached, false);
   assert.equal(res.statusCode, 403);
+  // Geen redirect meer: de 403-render toont de fout daadwerkelijk.
+  assert.equal(res.template, 'error');
+  assert.equal(res.locals.statusCode, 403);
 });
 
 test('RBAC/audit: requireAdmin rejects user and audit writes structured action', async () => {

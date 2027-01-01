@@ -27,7 +27,7 @@ const router = express.Router();
 
 // --- Back-up beheer -------------------------------------------------------
 
-router.get('/settings/backup', async (req, res) => {
+router.get('/settings/backup', requireAdmin, async (req, res) => {
   let backups = [];
   let error = null;
   try {

@@ -390,12 +390,6 @@ test('backup: validation requires a matching manifest', async () => {
   delete require.cache[require.resolve('../lib/backup')];
 });
 
-test('shared: agent-kopie is identiek aan shared/git-common.js', () => {
-  const source = fs.readFileSync(path.join(__dirname, '..', 'shared', 'git-common.js'), 'utf8');
-  const copy = fs.readFileSync(path.join(__dirname, '..', 'agent', 'src', 'git', 'common.js'), 'utf8');
-  assert.strictEqual(copy, source, 'agent/src/git/common.js is verouderd; voer `npm run sync:shared` uit');
-});
-
 // --- node queue hardening -----------------------------------------------
 const nodeLib = require('../lib/node');
 

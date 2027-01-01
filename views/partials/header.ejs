@@ -2,7 +2,7 @@
 <html lang="<%= typeof lang !== 'undefined' ? lang : 'nl' %>">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
   <meta name="csrf-token" content="<%= typeof csrfToken !== 'undefined' ? csrfToken : '' %>">
   <meta name="theme-color" content="<%= typeof theme !== 'undefined' && theme === 'kerst' ? '#07130f' : (typeof theme !== 'undefined' && theme === 'oudnieuw' ? '#071321' : (typeof theme !== 'undefined' && theme === 'dark' ? '#05050d' : '#0a0a1a')) %>">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -220,7 +220,11 @@ function openSyncModal(options) {
   input.value = '';
   modal.style.display = 'flex';
   document.body.style.overflow = 'hidden';
-  setTimeout(function() { input.focus(); }, 50);
+  // Op touch-apparaten niet direct focusen: het toetsenbord zou anders
+  // meteen het popup-venster bedekken. Desktop (pointer: fine) mag wel.
+  if (!window.matchMedia || window.matchMedia('(pointer: fine)').matches) {
+    setTimeout(function() { input.focus(); }, 50);
+  }
 }
 
 function closeSyncModal(event) {
@@ -266,6 +270,44 @@ async function startSharedSync() {
 
   await activeSyncModal.onSync({ commitMessage: commitMessage });
 }
+
+// Houd het sync-popup boven het mobiele toetsenbord.
+// - Android Chrome: `interactive-widget=resizes-content` (viewport-meta) zorgt
+//   dat de layout-viewport meetrinkt; fixed positionering werkt dan vanzelf.
+// - iOS Safari / ouder Android: de visualViewport-shrink detecteren en het
+//   overlay onderaan de zichtbare ruimte verankeren (dus boven het toetsenbord).
+(function() {
+  var vv = window.visualViewport;
+  var overlay = document.getElementById('syncModal');
+  if (!vv || !overlay) return;
+  var lastKbOpen = false;
+
+  function syncWithViewport() {
+    var visible = overlay.style.display !== 'none';
+    var kbOpen = visible && (window.innerHeight - vv.height) > 120;
+    if (kbOpen === lastKbOpen) return;
+    lastKbOpen = kbOpen;
+    overlay.classList.toggle('sync-kb-open', kbOpen);
+    if (kbOpen) {
+      overlay.style.height = vv.height + 'px';
+      overlay.style.alignItems = 'flex-end';
+      overlay.style.paddingBottom = '12px';
+      var active = document.activeElement;
+      if (active && overlay.contains(active)) {
+        active.scrollIntoView({ block: 'center' });
+      }
+    } else {
+      overlay.style.height = '';
+      overlay.style.alignItems = '';
+      overlay.style.paddingBottom = '';
+    }
+  }
+
+  vv.addEventListener('resize', syncWithViewport);
+  vv.addEventListener('scroll', syncWithViewport);
+  // Ook reageren wanneer het popup zelf (dis)appeart.
+  new MutationObserver(syncWithViewport).observe(overlay, { attributes: true, attributeFilter: ['style'] });
+})();
 
 </script>
 <script src="/app.js"></script>

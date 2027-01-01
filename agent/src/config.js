@@ -152,7 +152,6 @@ function loadConfig(env = process.env, options = {}) {
     });
     throw new ConfigError(issues);
   }
-
   const config = parsed.data;
   const insecureIssue = checkInsecureCoordinatorUrl(config);
   if (insecureIssue) throw new ConfigError([insecureIssue]);

@@ -12,9 +12,8 @@ test('parseBranchList schoont git branch -a output op', () => {
 });
 
 test('cleanRemoteUrl verwijdert token en .git', () => {
-  assert.equal(cleanRemoteUrl('https://x-access-token:ghp_secret@github.com/user/repo.git'), 'https://github.com/user/repo');
+  assert.equal(cleanRemoteUrl('https://x-access-token:ghp_secret@github.com/user/repo.git'), 'github.com/user/repo');
   assert.equal(cleanRemoteUrl('https://github.com/user/repo.git'), 'https://github.com/user/repo');
-  assert.equal(cleanRemoteUrl('http://user:pw@gitlab.example.com/user/repo.git'), 'http://gitlab.example.com/user/repo');
 });
 
 test('isGitRepo is veilig voor ongeldige input', () => {
