@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { executeRegisterProject } = require('../src/tasks/projecten');
+const { executeRegisterProject, sameUser } = require('../src/tasks/projecten');
 
 test('agent registreert zonder shell en weigert een andere systeemgebruiker', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mindgit-projecten-agent-'));
@@ -20,4 +20,16 @@ test('agent registreert zonder shell en weigert een andere systeemgebruiker', as
   const denied = await executeRegisterProject({ ...payload, targetUser: 'andere-gebruiker' });
   assert.equal(denied.success, false);
   assert.match(denied.error, /systeemgebruiker/);
+  // De foutmelding toont de gedetecteerde gebruiker, zodat de admin ziet
+  // wat de agent werkelijk detecteert (belangrijk op Windows/Microsoft-accounts).
+  assert.match(denied.error, /gedetecteerd wordt/);
+  assert.ok(denied.error.includes(os.userInfo().username));
+});
+
+test('sameUser: exact op Linux, case-insensitief op Windows', () => {
+  assert.equal(sameUser('Daan', 'Daan'), true);
+  assert.equal(sameUser('Daan', 'daan'), process.platform === 'win32');
+  assert.equal(sameUser('', 'daan'), false);
+  assert.equal(sameUser('daan', ''), false);
+  assert.equal(sameUser('gebruiker@outlook.com', 'gebruiker@outlook.com'), true);
 });

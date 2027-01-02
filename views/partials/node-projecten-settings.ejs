@@ -1,6 +1,29 @@
+<%
+  // Capabilities JSON van de agent (bevat o.a. de gedetecteerde gebruiker).
+  var agentCaps = {};
+  try {
+    agentCaps = typeof node.capabilities === 'string'
+      ? JSON.parse(node.capabilities || '{}')
+      : (node.capabilities || {});
+  } catch (e) { agentCaps = {}; }
+  var agentUser = agentCaps && agentCaps.user ? agentCaps.user : '';
+%>
 <div class="form-group">
   <label class="projecten-switch"><input type="checkbox" role="switch" name="projectenEnabled" <%= node.projecten_enabled ? 'checked' : '' %>><span>Projecten CLI</span></label>
   <label><%= lang === 'en' ? 'System user' : 'Systeemgebruiker' %></label>
   <input type="text" name="projectenUser" maxlength="100" value="<%= node.projecten_user || '' %>" placeholder="root">
   <span class="help-text"><%= lang === 'en' ? 'The agent must run as this user and have access to Projecten CLI.' : 'De agent moet als deze gebruiker draaien en toegang hebben tot Projecten CLI.' %></span>
+  <% if (agentUser) { %>
+    <span class="help-text" style="color: var(--cyan);">
+      <%= lang === 'en' ? 'Detected agent user:' : 'Gedetecteerde agent-gebruiker:' %> <b><%= agentUser %></b>
+      <% if (agentUser !== node.projecten_user) { %>
+        — <%= lang === 'en' ? 'does not match the configured user. Use the detected name if the agent runs interactively.' : 'komt niet overeen met de ingestelde gebruiker. Gebruik de gedetecteerde naam als de agent interactief draait.' %>
+      <% } %>
+    </span>
+  <% } %>
+  <% if (node.platform === 'windows') { %>
+    <span class="help-text">
+      <%= lang === 'en' ? 'Windows: find the exact name with "whoami" in the terminal where the agent runs. Microsoft accounts can show an email-based local name — use exactly that name here.' : 'Windows: vind de exacte naam met "whoami" in de terminal waar de agent draait. Microsoft-accounts kunnen een e-mailgebaseerde lokale naam tonen — gebruik precies die naam hier.' %>
+    </span>
+  <% } %>
 </div>

@@ -157,6 +157,12 @@ class Agent {
 
   sendAgentInfo() {
     const gitVersion = getGitVersion();
+    // De systeemgebruiker waar de agent als draait: de server toont dit op de
+    // node-pagina zodat de admin exact weet welke naam in "Systeemgebruiker"
+    // (Projecten CLI) moet. Op Windows kan dit bij Microsoft-accounts een
+    // e-mail-gebaseerde lokale naam zijn.
+    let osUser = '';
+    try { osUser = os.userInfo().username || ''; } catch { /* niet fataal */ }
     const capabilities = {
       protocolVersion: PROTOCOL_VERSION,
       agentVersion: getLocalVersion(),
@@ -166,6 +172,7 @@ class Agent {
       cwd: process.cwd(),
       nodeVersion: process.version,
       gitVersion,
+      user: osUser,
       features: [
         'sync',
         'clone',
@@ -200,6 +207,7 @@ class Agent {
       cwd: process.cwd(),
       nodeVersion: process.version,
       agentVersion: getLocalVersion(),
+      user: osUser,
       capabilities,
     });
   }

@@ -5,12 +5,25 @@ const { execFile } = require('child_process');
 const { promisify } = require('util');
 const execFileAsync = promisify(execFile);
 
+// Windows-gebruikersnamen zijn case-insensitive ("Daan" === "daan"); op
+// Windows vergelijken we daarom case-insensitief. Ook Microsoft-accounts
+// kunnen een e-mail-gebaseerde lokale naam hebben — die tonen we expliciet
+// in de foutmelding zodat de admin precies ziet wat de agent detecteert.
+function sameUser(a, b) {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  return process.platform === 'win32' && a.toLowerCase() === b.toLowerCase();
+}
+
 async function executeRegisterProject(payload) {
   const { repoName, repoPath, category, targetUser } = payload;
   if (!repoName || !repoPath || !targetUser) return { success: false, error: 'Projectnaam, pad en systeemgebruiker zijn verplicht.' };
   const identity = os.userInfo();
-  if (identity.username !== targetUser) {
-    return { success: false, error: `Agent moet als systeemgebruiker ${targetUser} draaien; controleer de serviceconfiguratie.` };
+  if (!sameUser(identity.username, targetUser)) {
+    return {
+      success: false,
+      error: `Agent moet als systeemgebruiker "${targetUser}" draaien; gedetecteerd wordt "${identity.username}" (home: ${identity.homedir}). Pas de node-instelling "Systeemgebruiker" aan naar de gedetecteerde naam, of draai de agent als "${targetUser}".` ,
+    };
   }
   try {
     const { stdout } = await execFileAsync(process.env.PROJECTEN_CLI_PATH || 'projecten', [
@@ -27,4 +40,4 @@ async function executeRegisterProject(payload) {
   }
 }
 
-module.exports = { executeRegisterProject };
+module.exports = { executeRegisterProject, sameUser };

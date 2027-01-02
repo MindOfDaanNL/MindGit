@@ -16,6 +16,17 @@ Op **Instellingen** kan een beheerder Projecten CLI voor de hoofdserver aanzette
 
 Bij **Nodes → Bewerken** kan een beheerder de integratie per node onafhankelijk aanzetten en de gewenste systeemgebruiker invullen. De agent moet als precies deze gebruiker draaien. De zelfstandige agent moet de mogelijkheid `projecten_registration` ondersteunen; oudere agents geven anders een fout in de node-status.
 
+###Welke gebruiker invullen? (vooral van toepassing op Windows)
+
+De node-pagina toont onder het veld **Systeemgebruiker** de *gedetecteerde agent-gebruiker* (de agent rapporteert deze bij verbinding, agent 2.1.4+). Klopt de ingestelde naam niet met de gedetecteerde, dan gebruikt die gewoon de gedetecteerde naam — of draai de agent als de ingestelde gebruiker.
+
+Op **Windows** geldt:
+
+- Vind de exacte naam met `whoami` in de terminal waar de agent draait (niet in een verhoogd venster als de agent normaal niet verhoogt draait).
+- **Microsoft-accounts** kunnen een e-mailgebaseerde lokale naam geven (bijv. het eerste deel van je e-mailadres). Dat is dan de correcte waarde voor het veld — de Projecten CLI-configuratie hoort bij dat accountsprofiel (`%APPDATA%\projecten\projects.json`).
+- Gebruikersnamen op Windows zijn **case-insensitive**: `Daan` en `daan` zijn dezelfde gebruiker; de agent vergelijkt op Windows case-insensitief.
+- De Projecten CLI-configuratie staat op Windows in `%APPDATA%\projecten\projects.json` (op Linux in `~/.config/projecten/projects.json`). Draait de agent onder een ander accountsprofiel dan waarmee je normaal de CLI gebruikt, dan worden de projecten in het configuratiebestand van dat andere profiel geschreven — precies zoals je ze in de CLI van dat andere profiel terugziet.
+
 ## Werking
 
 Als de schakelaar voor de doelmachine aan staat, wordt na een nieuwe repository, het toevoegen van een bestaande map of een clone naar een extra node de map geregistreerd zodra die beschikbaar is. De repositorynaam wordt de projectnaam, de MindGit-groep de categorie en de beschrijving blijft leeg. Een bestaande registratie met hetzelfde pad wordt behouden; een dubbele naam voor een ander pad geeft een fout.
