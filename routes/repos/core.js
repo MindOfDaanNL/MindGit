@@ -29,7 +29,7 @@ const {
   DEFAULT_LANG,
 } = require('../../lib/i18n');
 const { sendNotification } = require('../../lib/notify');
-const { apiRequest } = require('../../lib/github-api');
+const { apiRequest, getRateStatus } = require('../../lib/github-api');
 const { logSync } = require('../../lib/db-helpers');
 const { GIT_TIMEOUT, GIT_LONG_TIMEOUT, GIT_FETCH_INTERVAL } = require('../../lib/constants');
 const {
@@ -99,6 +99,35 @@ router.get('/', async (req, res) => {
   } catch (err) {
     console.error('Dashboard error:', err);
     res.render('dashboard', { repos: [], token: '', accounts: [], tagList: [], savedFilters: [] });
+  }
+});
+
+// JSON-endpoint voor de rate-limit-widget op het dashboard. Looseert de
+// widgets async op (blokkeert de dashboard-load niet). ?force=1 negeert de
+// 60s-cache voor een "op dit moment"-check via de Vernieuw-knop.
+router.get('/dashboard/rate-limits', async (req, res) => {
+  try {
+    const accounts = await listAccountsMeta(pool, req.session.user.id);
+    const force = req.query.force === '1' || req.query.force === 'true';
+    const out = new Array(accounts.length);
+    await Promise.allSettled(accounts.map(async (a, i) => {
+      try {
+        const full = await getAccount(pool, a.id, req.session.user.id);
+        if (!full || !full.token) return;
+        const status = await getRateStatus(full.token, { force });
+        out[i] = {
+          id: a.id,
+          label: a.label,
+          githubUser: a.github_user,
+          primary: status.primary,
+          secondary: status.secondary,
+          state: status.state,
+        };
+      } catch { /* account over: widget laat het weg */ }
+    }));
+    res.json({ ok: true, accounts: out.filter(Boolean) });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Rate-limit kon niet worden opgehaald.' });
   }
 });
 

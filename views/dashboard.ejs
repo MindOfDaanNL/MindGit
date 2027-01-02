@@ -50,6 +50,22 @@
 </div>
 <% } %>
 
+<% if (accounts && accounts.length > 0) { %>
+<div class="form-card" id="rateLimitPanel" style="margin: 0 0 16px;">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:4px;">
+    <div class="section-title" style="margin:0;">
+      <%= t('dashboard.rateLimit.title') %>
+      <span class="muted" style="font-weight:400;font-size:12px;">&middot; <%= t('dashboard.rateLimit.subtitle') %></span>
+    </div>
+    <button type="button" class="btn btn-secondary btn-sm" id="rateLimitRefreshBtn"><%= t('dashboard.rateLimit.refresh') %></button>
+  </div>
+  <p class="muted" style="font-size:11.5px;margin:0 0 10px;line-height:1.5;"><%= t('dashboard.rateLimit.note') %></p>
+  <div id="rateLimitBody" class="rate-limit-body">
+    <p class="muted" style="font-size:13px;margin:4px 0;"><%= t('dashboard.rateLimit.loading') %></p>
+  </div>
+</div>
+<% } %>
+
 <div class="filter-bar">
   <div class="form-group" style="margin:0;max-width:340px;flex:1;min-width:220px;">
     <input type="text" id="repoSearch" placeholder="<%= t('search.placeholder') %>" autocomplete="off">
@@ -260,6 +276,75 @@
 <% } %>
 
 <script src="/socket.io/socket.io.js"></script>
+<script>
+// --- Rate-limit-widget (dashboard) ------------------------------------------
+// Toont per GitHub-account de primary limit (opvraagbaar) en, indien gedetecteerd,
+// een actief secondary-block. Async opgehaald zodat de dashboard-load niet wacht.
+var RL_I18N = {
+  left: <%- JSON.stringify(t('dashboard.rateLimit.left')).replace(/</g, '\\u003c') %>,
+  resets: <%- JSON.stringify(t('dashboard.rateLimit.resets')).replace(/</g, '\\u003c') %>,
+  blocked: <%- JSON.stringify(t('dashboard.rateLimit.blocked')).replace(/</g, '\\u003c') %>,
+  retryIn: <%- JSON.stringify(t('dashboard.rateLimit.retryIn')).replace(/</g, '\\u003c') %>,
+  unknown: <%- JSON.stringify(t('dashboard.rateLimit.unknown')).replace(/</g, '\\u003c') %>,
+  error: <%- JSON.stringify(t('dashboard.rateLimit.error')).replace(/</g, '\\u003c') %>
+};
+
+function rlEsc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"]/g, function(c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+  });
+}
+
+function rlRenderRow(ar) {
+  var head = '<div class="rate-limit-account"><b>' + rlEsc(ar.label) + '</b> <span class="muted" style="font-size:12px;">@' + rlEsc(ar.githubUser) + '</span></div>';
+  var status;
+  if (ar.secondary) {
+    status = '<span class="badge badge-red">&#9940; ' + rlEsc(RL_I18N.blocked) + ' &mdash; ' + rlEsc(RL_I18N.retryIn) + ' ' + ar.secondary.retryAfterSeconds + 's</span>';
+  } else if (ar.primary) {
+    var pct = ar.primary.limit ? (ar.primary.remaining / ar.primary.limit) : 1;
+    var color = ar.primary.remaining <= 0 ? 'red' : (pct < 0.1 ? 'orange' : 'green');
+    var reset = '';
+    try { reset = new Date(ar.primary.reset * 1000).toLocaleTimeString(); } catch (e) { reset = ''; }
+    status = '<span class="badge badge-' + color + '">' + ar.primary.remaining + '/' + ar.primary.limit + ' ' + rlEsc(RL_I18N.left) + '</span>'
+      + (reset ? ' <span class="muted" style="font-size:11px;">' + rlEsc(RL_I18N.resets) + ' ' + rlEsc(reset) + '</span>' : '');
+  } else {
+    status = '<span class="muted" style="font-size:12px;">' + rlEsc(RL_I18N.unknown) + '</span>';
+  }
+  return '<div class="rate-limit-row">' + head + '<div class="rate-limit-status">' + status + '</div></div>';
+}
+
+function rlRender(accounts) {
+  var body = document.getElementById('rateLimitBody');
+  if (!body) return;
+  if (!accounts || !accounts.length) {
+    body.innerHTML = '<p class="muted" style="font-size:13px;margin:4px 0;">' + rlEsc(RL_I18N.unknown) + '</p>';
+    return;
+  }
+  body.innerHTML = accounts.map(rlRenderRow).join('');
+}
+
+async function rlFetch(force) {
+  var btn = document.getElementById('rateLimitRefreshBtn');
+  var body = document.getElementById('rateLimitBody');
+  if (btn) btn.disabled = true;
+  try {
+    var res = await fetch('/repos/dashboard/rate-limits' + (force ? '?force=1' : ''), { headers: { 'Accept': 'application/json' } });
+    var data = await res.json();
+    if (data && data.ok) rlRender(data.accounts);
+    else if (body) body.innerHTML = '<p class="muted" style="font-size:13px;margin:4px 0;">' + rlEsc(RL_I18N.error) + '</p>';
+  } catch (e) {
+    if (body) body.innerHTML = '<p class="muted" style="font-size:13px;margin:4px 0;">' + rlEsc(RL_I18N.error) + '</p>';
+  }
+  if (btn) btn.disabled = false;
+}
+
+(function() {
+  if (!document.getElementById('rateLimitPanel')) return;
+  rlFetch(false);
+  var btn = document.getElementById('rateLimitRefreshBtn');
+  if (btn) btn.addEventListener('click', function() { rlFetch(true); });
+})();
+</script>
 <script>
 var INITIAL_REPOS = <%- JSON.stringify(repos).replace(/</g, '\\u003c') %>;
 
