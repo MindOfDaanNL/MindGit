@@ -1379,6 +1379,22 @@ select:disabled { opacity: 0.5; cursor: not-allowed; }
   background: var(--bg-tertiary);
 }
 
+/* Rate-limit-widget op het dashboard */
+.rate-limit-body { display: grid; gap: 8px; }
+.rate-limit-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm);
+  flex-wrap: wrap;
+}
+.rate-limit-account { display: flex; align-items: baseline; gap: 6px; }
+.rate-limit-status { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
 /* Rate-limit-badge op de accounts-pagina */
 .account-ratelimit {
   margin-left: 10px;

@@ -1,12 +1,12 @@
 {
   "name": "@mindgit/agent",
-  "version": "2.1.4",
-  "generatedAt": "2027-01-02T00:00:21.943Z",
+  "version": "2.1.5",
+  "generatedAt": "2027-01-02T01:00:07.859Z",
   "files": {
     "index.js": "0c38fc49a5dd6079461beafb07fae2636ac80c3934a9c9f7f56b8561479ebd29",
     "lib/agent-protocol.js": "41a97d070af330d972bc9ef0d54e52b1f70eada108eed80cf4e50a65f423d51c",
     "package-lock.json": "385553b9a9b24e205df324564943665482c4c1c567dd77df87b8f8f7767e3a15",
-    "package.json": "6a26d1cf8ce9aebd5230aede164964f3e08a1237c86c7b8308f33102820b258e",
+    "package.json": "7cfd5ccfe029e23a439ba433a4fbb9b8991f010d8ec2ec1d720c8290c4c5d20b",
     "src/agent.js": "871859b94ea4353fc8d6d9d013a57e91780f521810a833878caf05b41c845074",
     "src/cli.js": "4d342c9b9ad52fdcabaafcfc7e81bdd2cbbfe7df4bbe847b1283a50715fe4873",
     "src/config.js": "d5fd20c718b396d1f27083e3816cf7d75776ba0ee515818a243c6425390f1cc3",
@@ -22,7 +22,7 @@
     "src/tasks/diff.js": "cf09d1ad688686ab6befc66c5577296482192b1cfd5e7a96a46dd14b035e9029",
     "src/tasks/files.js": "75d96b33e0be1ae9e5b1b4171181b96766c95e36680c58e08a3c02ceb85e563c",
     "src/tasks/index.js": "30b31e1e60719615655f6dcb52fb801880698056b64571d848c8758761e6fb1b",
-    "src/tasks/projecten.js": "71d5e7e0556f44a89bca21171beb5cf7857fbf0e1e9526000f0f003a6aa6ff79",
+    "src/tasks/projecten.js": "40ad216101e17fdbed724a44c8ca6fe497f2b4c53f036a5a68916dc3954994a7",
     "src/tasks/repo-data.js": "892bc2b979f7f3f6f9832951095b79c2e45825c415765a84ebffdeb1a5bc0387",
     "src/tasks/resolve-conflict.js": "aa1082d7c73f71f5bea5e384ebcc2ace7808938288d44e64b880d787fb7b97ac",
     "src/tasks/status.js": "d1067f35456341d8fe71eee393e303f9870a0bf5fa3ec95d01670e3797ce3f52",
@@ -32,5 +32,5 @@
     "src/update/updater.js": "044494141b84f0f39fdd11eef93177dc2db0473b3c1b27719c84d2d71637eac5",
     "src/version.js": "4e91495acba325304ae48628c4377081d6cba358a960f5483fa7f97c6f1b2ad3"
   },
-  "signature": "1fA8yw2dtNA0tCaxccfOLBdrrpW0RLJN67+gwAqnPAi8Tm39FhSfyB+grbPupQnSIHTJVyZeX9AHKTPTjFisAQ=="
+  "signature": "H7kf9oYT3z5j+PvNn2IRLIY50IdYncaVOXOS9IS57oT+3Q33isd+7//2SnEj2EfH1L2F+3AQsEMTuRQGlxHRCg=="
 }
